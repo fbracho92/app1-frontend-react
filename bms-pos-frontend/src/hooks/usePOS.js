@@ -124,6 +124,8 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
         } else if (globalDiscount.type === 'FIXED' && globalDiscount.value > 0) {
             discountUSD = globalDiscount.value;
         }
+		
+		discountUSD = parseFloat(discountUSD.toFixed(2));
 
         if (discountUSD > rawTotal) discountUSD = rawTotal;
 
@@ -574,8 +576,8 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
                 if (finalInvoiceType === 'FORMA_LIBRE' || finalInvoiceType === 'TICKET') {
                    // CORRECCIÓN FASE 5: Usar el correlativo legal si existe, sino el ID interno
                    const invoiceNumberToPrint = res.data.fiscal_invoice_number || res.data.saleId || '000';
-				   
-				   // AÑADIDO: Priorizar el IGTF oficial guardado en Base de Datos
+                   
+                   // ? TOMA DE DATO FIEL: Extraemos el IGTF oficial del backend
                    const finalIgtfToPrint = parseFloat(res.data.igtf_usd || igtfGeneratedUSD || 0);
                    
                    setReceiptPreview(generateReceiptHTML(invoiceNumberToPrint, payloadCustomerData, cart, finalInvoiceType, 'PAGADO', new Date(), finalTotalUSD, bcvRate, paymentDescription, finalIgtfToPrint, discountUSD, res.data.fiscal_control_number));

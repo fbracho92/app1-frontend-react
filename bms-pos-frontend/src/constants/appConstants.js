@@ -1,4 +1,4 @@
-// src/constants/appConstants.js
+//export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
 export const API_URL = import.meta.env.VITE_API_URL || 'https://bmsposventa.onrender.com/api';
 export const IVA_RATE = 0.16;
 
