@@ -83,7 +83,9 @@ export const AdvancedReportsView = memo(({
                     <p className="text-slate-500 mt-1 font-medium">
                         {reportTab === 'DASHBOARD' ? 'Métricas y rendimiento general' :
                             reportTab === 'SALES' ? 'Explorador Detallado de Transacciones' :
-                                reportTab === 'INVENTORY' ? 'Auditoría Completa de Inventario' : 'Historial de Cierres de Caja'}
+                                reportTab === 'INVENTORY' ? 'Auditoría Completa de Inventario' :
+                                    reportTab === 'CLOSINGS' ? 'Historial de Cierres de Caja' :
+                                        'Reportes Fiscales, Auditoría y Control Legal'}
                     </p>
                 </div>
 
