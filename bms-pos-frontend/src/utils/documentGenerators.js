@@ -693,7 +693,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
 
         doc.setFontSize(10);
         doc.setFont('helvetica', 'normal');
-        doc.text('LIBRO AUXILIAR DE VENTAS ¡ª REGLAMENTO DE LA LEY DEL IVA', 14, 18);
+        doc.text('REGISTRO AUXILIAR DE VENTAS - EXPRESADO EN BOLIVARES', 14, 18);
 
         doc.setFontSize(9);
         // ??? Textos libres de acentos para jsPDF
