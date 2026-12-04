@@ -2,24 +2,24 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import Swal from 'sweetalert2';
 import { formatBs, formatUSD } from './formatters';
-import { tenantConfig } from '../config/tenantConfig'; // <-- INYECCIÓN DE MARCA BLANCA
+import { tenantConfig } from '../config/tenantConfig'; // <-- INYECCIÃ“N DE MARCA BLANCA
 
-// ??? HELPER UX PRO: Sanitizaci��n extrema anti-mojibake para jsPDF
+// ??? HELPER UX PRO: Sanitizaci¨®n extrema anti-mojibake para jsPDF
 const sanitizePDF = (text) => {
     if (!text) return '';
     return text.toString()
         .normalize("NFD") // Separa las letras de los acentos
-        .replace(/[\u0300-\u036f]/g, "") // Borra los acentos puros (Ej: �� -> e)
-        .replace(/[^a-zA-Z0-9\s.,()\-:;/%&#]/g, "") // Destruye CUALQUIER s��mbolo corrupto o "basura"
+        .replace(/[\u0300-\u036f]/g, "") // Borra los acentos puros (Ej: ¨¦ -> e)
+        .replace(/[^a-zA-Z0-9\s.,()\-:;/%&#]/g, "") // Destruye CUALQUIER s¨ªmbolo corrupto o "basura"
         .replace(/\s+/g, " ") // Normaliza espacios dobles
         .trim();
 };
 
-// --- FUNCI��N: IMPRIMIR REPORTE KARDEX (ADAPTADO A MARCA BLANCA, UX PRO Y LEGAL VZLA) ---
+// --- FUNCI¨®N: IMPRIMIR REPORTE KARDEX (ADAPTADO A MARCA BLANCA, UX PRO Y LEGAL VZLA) ---
 export const printKardexReport = (kardexProduct, kardexHistory, bcvRate, userIdentity = null) => {
     if (!kardexProduct || kardexHistory.length === 0) return Swal.fire('Error', 'No hay datos para exportar', 'warning');
 
-    // ?? ORDEN CRONOL��GICO LEGAL (Art. 177 ISLR): Invertimos el historial para que vaya del m��s antiguo al m��s reciente
+    // ?? ORDEN CRONOL¨®GICO LEGAL (Art. 177 ISLR): Invertimos el historial para que vaya del m¨¢s antiguo al m¨¢s reciente
     // Creamos una copia para no mutar el array original del componente
     const sortedHistory = [...kardexHistory].reverse();
 
@@ -57,13 +57,13 @@ export const printKardexReport = (kardexProduct, kardexHistory, bcvRate, userIde
 
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
-    // ?? CUMPLIMIENTO BIMONETARIO EXPL��CITO
+    // ?? CUMPLIMIENTO BIMONETARIO EXPL¨ªCITO
     doc.text(`CONTROL DE MOVIMIENTOS Y EXISTENCIAS (EXPRESADO EN Bs Y DIVISA REFERENCIAL)`, 14, 18);
 
-    // Sanitizar Raz��n Social
+    // Sanitizar Raz¨®n Social
     const safeName = finalCompanyName.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-    // Datos de la Empresa y Tasa (DIN��MICO)
+    // Datos de la Empresa y Tasa (DIN¨¢MICO)
     doc.setFontSize(9);
     doc.text(`RIF: ${finalCompanyDocument}`, pageWidth - 14, 10, { align: 'right' });
     doc.text(`Razon Social: ${safeName}`, pageWidth - 14, 15, { align: 'right' });
@@ -94,7 +94,7 @@ export const printKardexReport = (kardexProduct, kardexHistory, bcvRate, userIde
     const costoUnitBs = costoUnitRef * bcvRate;
     const valorTotalBs = stockActual * costoUnitBs;
     
-    // ?? UX PRO: Extracci��n y normalizaci��n de la unidad de medida real
+    // ?? UX PRO: Extracci¨®n y normalizaci¨®n de la unidad de medida real
     let unitDisplay = (kardexProduct.unit_measure || 'UND').toUpperCase().trim();
     if (unitDisplay === 'KILO' || unitDisplay === 'KILOGRAMO') unitDisplay = 'KG';
     else if (unitDisplay === 'LITRO') unitDisplay = 'LT';
@@ -111,7 +111,7 @@ export const printKardexReport = (kardexProduct, kardexHistory, bcvRate, userIde
     doc.text(`(Ref. Total: $${formatUSD(stockActual * costoUnitRef)})`, 200, 52);
     doc.setTextColor(0, 0, 0);
 
-    // 3. TABLA ANAL��TICA (Consumiendo el array invertido: sortedHistory)
+    // 3. TABLA ANAL¨ªTICA (Consumiendo el array invertido: sortedHistory)
     autoTable(doc, {
         startY: 60,
         head: [[
@@ -173,7 +173,7 @@ export const printKardexReport = (kardexProduct, kardexHistory, bcvRate, userIde
         }
     });
 
-    // 4. PIE DE P��GINA LEGAL
+    // 4. PIE DE P¨¢GINA LEGAL
     const finalY = doc.lastAutoTable.finalY + 10;
     doc.setFontSize(7);
     doc.setTextColor(100);
@@ -190,17 +190,17 @@ export const printKardexReport = (kardexProduct, kardexHistory, bcvRate, userIde
     doc.save(`Kardex_Valorizado_${safeFileName}.pdf`);
 };
 
-// --- 1. FUNCI��N DE REPORTE DE AUDITOR��A (MARCA BLANCA, FILTRO LEGAL Y ORDENAMIENTO) ---
+// --- 1. FUNCI¨®N DE REPORTE DE AUDITOR¨ªA (MARCA BLANCA, FILTRO LEGAL Y ORDENAMIENTO) ---
 export const printInventoryAuditPDF = (products, bcvRate, userIdentity = null) => {
     
-    // ?? 1. FILTRO LEGAL Y UX: Solo reflejar mercanc��a con stock > 0 y excluir SERVICIOS (intangibles)
+    // ?? 1. FILTRO LEGAL Y UX: Solo reflejar mercanc¨ªa con stock > 0 y excluir SERVICIOS (intangibles)
     let existingProducts = products.filter(p => parseFloat(p.stock) > 0 && !p.is_service);
 
     if (!existingProducts || existingProducts.length === 0) {
         return Swal.fire('Sin Existencias', 'No hay productos con stock positivo para generar el reporte de valorizacion.', 'info');
     }
 
-    // ?? 2. ORDEN LEGAL VENEZOLANO: Alfab��ticamente por Categor��a, luego por Nombre
+    // ?? 2. ORDEN LEGAL VENEZOLANO: Alfab¨¦ticamente por Categor¨ªa, luego por Nombre
     existingProducts.sort((a, b) => {
         const catA = (a.category || '').toUpperCase();
         const catB = (b.category || '').toUpperCase();
@@ -245,7 +245,7 @@ export const printInventoryAuditPDF = (products, bcvRate, userIdentity = null) =
     doc.setFont('helvetica', 'normal');
     doc.text("CONTROL DE INVENTARIO FISICO (EXCLUYE STOCK AGOTADO Y SERVICIOS)", 14, 18);
 
-    // Sanitizar Raz��n Social
+    // Sanitizar Raz¨®n Social
     const safeName = finalCompanyName.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     
     doc.setFontSize(9);
@@ -311,7 +311,7 @@ export const printInventoryAuditPDF = (products, bcvRate, userIdentity = null) =
             const totalVES = totalUSD * bcvRate;
             const unitVES = price * bcvRate;
             
-            // UX PRO: Normalizaci��n de la unidad de medida (Kilo -> KG)
+            // UX PRO: Normalizaci¨®n de la unidad de medida (Kilo -> KG)
             let unitMeasure = (item.unit_measure || 'UND').toUpperCase().trim();
             if (unitMeasure === 'KILO' || unitMeasure === 'KILOGRAMO') unitMeasure = 'KG';
             else if (unitMeasure === 'LITRO') unitMeasure = 'LT';
@@ -323,7 +323,7 @@ export const printInventoryAuditPDF = (products, bcvRate, userIdentity = null) =
 
             return [
                 item.barcode || `INT-${item.id}`,
-                cleanCat, // Intercambiado para mostrar la categor��a primero seg��n el orden visual l��gico
+                cleanCat, // Intercambiado para mostrar la categor¨ªa primero seg¨²n el orden visual l¨®gico
                 cleanName,
                 `${formatQuantity(stock)} ${unitMeasure}`,
                 formatBs(unitVES),
@@ -335,7 +335,7 @@ export const printInventoryAuditPDF = (products, bcvRate, userIdentity = null) =
         headStyles: { fillColor: colors.header, textColor: 255, fontStyle: 'bold', halign: 'center' },
         columnStyles: {
             0: { cellWidth: 22 },
-            1: { cellWidth: 35 }, // Categor��a
+            1: { cellWidth: 35 }, // Categor¨ªa
             2: { cellWidth: 'auto' }, // Nombre
             3: { halign: 'center', fontStyle: 'bold' },
             4: { halign: 'right' },
@@ -358,13 +358,13 @@ export const printInventoryAuditPDF = (products, bcvRate, userIdentity = null) =
     doc.save(`Auditoria_Inventario_Valorizado_${new Date().toISOString().split('T')[0]}.pdf`);
 };
 
-// --- FUNCI��N: REPORTE DE TOMA DE INVENTARIO F��SICO (MARCA BLANCA / UX PRO / LEGAL VZLA) ---
+// --- FUNCI¨®N: REPORTE DE TOMA DE INVENTARIO F¨ªSICO (MARCA BLANCA / UX PRO / LEGAL VZLA) ---
 export const printPhysicalCountReport = (inventoryFilteredData, products, userIdentity = null) => {
-    // ?? 1. OBTENCI��N DE DATOS BASE
+    // ?? 1. OBTENCI¨®N DE DATOS BASE
     const rawData = inventoryFilteredData && inventoryFilteredData.length > 0 ? inventoryFilteredData : products;
     if (!rawData || rawData.length === 0) return Swal.fire('Error', 'No hay datos para generar el acta', 'warning');
 
-    // ?? 2. LIMPIEZA, CRUCE DE DATOS Y NORMALIZACI��N DE UNIDADES
+    // ?? 2. LIMPIEZA, CRUCE DE DATOS Y NORMALIZACI¨®N DE UNIDADES
     let cleanData = [];
 
     rawData.forEach(item => {
@@ -374,7 +374,7 @@ export const printPhysicalCountReport = (inventoryFilteredData, products, userId
         // B. Cruzar con el Inventario Maestro (garantiza tener is_service y unit_measure correctos)
         const masterItem = products.find(p => p.id === item.id) || item;
 
-        // C. Excluir Servicios (Ej: "Avance de Efectivo" no se puede contar f��sicamente)
+        // C. Excluir Servicios (Ej: "Avance de Efectivo" no se puede contar f¨ªsicamente)
         if (masterItem.is_service) return;
 
         // D. Normalizar la unidad para que se vea profesional en el PDF (Kilo -> KG)
@@ -392,7 +392,7 @@ export const printPhysicalCountReport = (inventoryFilteredData, products, userId
         });
     });
 
-    // ?? 3. ORDEN LEGAL VENEZOLANO: Alfab��ticamente por Categor��a, luego por Nombre
+    // ?? 3. ORDEN LEGAL VENEZOLANO: Alfab¨¦ticamente por Categor¨ªa, luego por Nombre
     cleanData.sort((a, b) => {
         const catA = (a.category || '').toUpperCase();
         const catB = (b.category || '').toUpperCase();
@@ -405,7 +405,7 @@ export const printPhysicalCountReport = (inventoryFilteredData, products, userId
     });
 
     if (cleanData.length === 0) {
-        return Swal.fire('Atenci��n', 'No hay productos f��sicos v��lidos para contar (se excluyeron los servicios).', 'info');
+        return Swal.fire('Atenci¨®n', 'No hay productos f¨ªsicos v¨¢lidos para contar (se excluyeron los servicios).', 'info');
     }
 
     // ?? 4. FASE MARCA BLANCA: Identidad corporativa del inquilino activo
@@ -414,7 +414,7 @@ export const printPhysicalCountReport = (inventoryFilteredData, products, userId
     const finalCompanyDocument = brand.companyDocument || tenantConfig.companyDocument;
 
     // =========================================================
-    // A PARTIR DE AQU��: TU DISE?O ORIGINAL EXACTO E INTACTO
+    // A PARTIR DE AQU¨ª: TU DISE?O ORIGINAL EXACTO E INTACTO
     // =========================================================
     const doc = new jsPDF('p', 'mm', 'a4');
     const pageWidth = doc.internal.pageSize.width;
@@ -438,7 +438,7 @@ export const printPhysicalCountReport = (inventoryFilteredData, products, userId
     doc.setFont('helvetica', 'normal');
     doc.text("INSTRUMENTO DE CONTEO CIEGO (AUDITORIA)", 14, 18);
 
-    // Sanitizar Raz��n Social
+    // Sanitizar Raz¨®n Social
     const safeName = finalCompanyName.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     
     doc.setFontSize(9);
@@ -454,7 +454,7 @@ export const printPhysicalCountReport = (inventoryFilteredData, products, userId
         startY: 35,
         head: [['CODIGO', 'CATEGORIA', 'DESCRIPCION DEL PRODUCTO', 'UNIDAD', 'CONTEO REAL (FISICO)']],
         body: cleanData.map(item => {
-            // Sanitizamos textos din��micos desde la BD para la tabla
+            // Sanitizamos textos din¨¢micos desde la BD para la tabla
             const cleanName = item.name ? item.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").substring(0, 45) : 'N/A';
             const cleanCat = item.category ? item.category.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : 'General';
             
@@ -481,7 +481,7 @@ export const printPhysicalCountReport = (inventoryFilteredData, products, userId
             4: { cellWidth: 40, minCellHeight: 10 }
         },
         didDrawCell: function (data) {
-            // Mantiene tu l��gica original de dibujo de l��nea
+            // Mantiene tu l¨®gica original de dibujo de l¨ªnea
             if (data.section === 'body' && data.column.index === 4) {
                 const x = data.cell.x;
                 const y = data.cell.y;
@@ -527,7 +527,7 @@ export const printLegalDebtReport = async (ReportService, bcvRate, userIdentity 
         const finalCompanyName = brand.companyName || brand.tradeName || tenantConfig.companyName || 'Empresa';
         const finalCompanyDocument = brand.companyDocument || tenantConfig.companyDocument || 'J-00000000-0';
         
-        // Anti-corrupci��n de acentos para el PDF
+        // Anti-corrupci¨®n de acentos para el PDF
         const safeName = finalCompanyName.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); 
 
         const doc = new jsPDF('l', 'mm', 'a4'); 
@@ -552,7 +552,7 @@ export const printLegalDebtReport = async (ReportService, bcvRate, userIdentity 
         doc.setFont('helvetica', 'normal');
         doc.text("CONTROL DE CARTERA DE CREDITO Y VENCIMIENTOS", 14, 18);
 
-        // ?? INYECCI��N DE LA IDENTIDAD LEGAL
+        // ?? INYECCI¨®N DE LA IDENTIDAD LEGAL
         doc.setFontSize(9);
         doc.text(`RIF: ${finalCompanyDocument}`, 14, 24);
         doc.text(`Razon Social: ${safeName}`, 14, 29);
@@ -665,10 +665,10 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
         Swal.close();
 
         if (!sales || sales.length === 0) {
-            return Swal.fire('Vac��o', 'No hay ventas fiscales en este rango', 'info');
+            return Swal.fire('Vac¨ªo', 'No hay ventas fiscales en este rango', 'info');
         }
 
-        // ??? BLINDAJE: Sanitizaci��n estricta de la identidad del Contribuyente
+        // ??? BLINDAJE: Sanitizaci¨®n estricta de la identidad del Contribuyente
         const rawCompanyName = identity.companyName || identity.tradeName || 'BMS Digital';
         const companyName = sanitizePDF(rawCompanyName);
         const companyRif = sanitizePDF(identity.companyDocument || 'J-00000000-0');
@@ -734,7 +734,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
                 const ivaBs = baseBs * parseFloat(s.iva_rate || 0.16);
                 const igtfBs = parseFloat(s.igtf_ves || (parseFloat(s.igtf_usd || 0) * rate));
                 
-                // El Total de Ventas debe ser matem��ticamente la suma de todas las bases y tributos
+                // El Total de Ventas debe ser matem¨¢ticamente la suma de todas las bases y tributos
                 const totalBs = exentoBs + baseBs + ivaBs + igtfBs;
 
                 // ??? BLINDAJE: Sanitizamos el nombre del cliente para evitar roturas si escribieron con tildes
@@ -743,7 +743,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
 
                 const rows = [];
                 
-                // FILA 1: Factura Original (SIEMPRE en positivo, refleja que la venta ocurri�� en el sistema)
+                // FILA 1: Factura Original (SIEMPRE en positivo, refleja que la venta ocurri¨® en el sistema)
                 rows.push([
                     new Date(s.created_at).toLocaleDateString('es-VE'),
                     cleanIdNumber,
@@ -759,9 +759,9 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
                     formatBs(igtfBs)
                 ]);
 
-                // FILA 2: Si fue ANULADA, se inyecta la Nota de Cr��dito restando los montos
+                // FILA 2: Si fue ANULADA, se inyecta la Nota de Cr¨¦dito restando los montos
                 if (s.status === 'ANULADO') {
-                    // Si la m��quina no dio un NRO de N/C fiscal, le asignamos uno de control interno para justificar la reversi��n
+                    // Si la m¨¢quina no dio un NRO de N/C fiscal, le asignamos uno de control interno para justificar la reversi¨®n
                     const ncNumber = s.credit_note_number || `NC-${s.id}`;
                     
                     rows.push([
@@ -782,7 +782,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
 
                 return rows;
             }),
-            styles: { fontSize: 7, cellPadding: 2, overflow: 'linebreak' }, // Permite saltos de l��nea autom��ticos
+            styles: { fontSize: 7, cellPadding: 2, overflow: 'linebreak' }, // Permite saltos de l¨ªnea autom¨¢ticos
             headStyles: {
                 fillColor: colors.header,
                 textColor: 255,
@@ -793,7 +793,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
             columnStyles: {
                 0: { cellWidth: 22 },
                 1: { cellWidth: 20 },
-                2: { cellWidth: 50 }, // Ampliado para textos largos (Raz��n Social)
+                2: { cellWidth: 50 }, // Ampliado para textos largos (Raz¨®n Social)
                 3: { halign: 'center' },
                 4: { halign: 'center' },
                 5: { halign: 'center' }, 
@@ -804,7 +804,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
                 10: { halign: 'right' },
                 11: { halign: 'right' }
             },
-            // Estilo visual: Las Notas de Cr��dito se pintar��n de rojo
+            // Estilo visual: Las Notas de Cr¨¦dito se pintar¨¢n de rojo
             didParseCell: function(data) {
                 if (data.section === 'body') {
                     const isCreditNoteRow = data.row.raw[5] !== '-'; 
@@ -894,9 +894,9 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
     }
 };
 
-// --- FUNCI��N INTELIGENTE PARA EXPORTAR EXCEL NATIVO (MARCA BLANCA / UX PRO / ANCHOS AMPLIOS) ---
+// --- FUNCI¨®N INTELIGENTE PARA EXPORTAR EXCEL NATIVO (MARCA BLANCA / UX PRO / ANCHOS AMPLIOS) ---
 export const downloadCSV = (data, fileName, bcvRate) => {
-    if (!data || data.length === 0) return Swal.fire('Vac��o', 'No hay datos para exportar', 'info');
+    if (!data || data.length === 0) return Swal.fire('Vac¨ªo', 'No hay datos para exportar', 'info');
 
     const first = data[0];
     const isInventory = first.hasOwnProperty('stock') && first.hasOwnProperty('name');
@@ -928,7 +928,7 @@ export const downloadCSV = (data, fileName, bcvRate) => {
         });
 
         if (processedData.length === 0) {
-            return Swal.fire('Atenci��n', 'No hay mercanc��a f��sica con stock para exportar.', 'info');
+            return Swal.fire('Atenci¨®n', 'No hay mercanc¨ªa f¨ªsica con stock para exportar.', 'info');
         }
 
         processedData.sort((a, b) => {
@@ -1001,7 +1001,7 @@ export const downloadCSV = (data, fileName, bcvRate) => {
         });
     }
 
-    // ?? CONSTRUCCI��N DE TABLA HTML NATIVA (Fuerza anchos amplios y evita recortes en Excel)
+    // ?? CONSTRUCCI¨®N DE TABLA HTML NATIVA (Fuerza anchos amplios y evita recortes en Excel)
     let htmlTable = `
         <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
         <head>
@@ -1012,7 +1012,7 @@ export const downloadCSV = (data, fileName, bcvRate) => {
                 td { padding: 6px 10px; border: 1px solid #cbd5e1; vertical-align: middle; }
                 .text { mso-number-format:"\\@"; }
                 .number { mso-number-format:"#,##0.00"; text-align: right; }
-                /* Anchos generosos predeterminados para que no salgan cortadas las descripciones o categor��as */
+                /* Anchos generosos predeterminados para que no salgan cortadas las descripciones o categor¨ªas */
                 .col-codigo { width: 120px; text-align: center; }
                 .col-categoria { width: 180px; }
                 .col-producto { width: 320px; }
@@ -1038,7 +1038,7 @@ export const downloadCSV = (data, fileName, bcvRate) => {
             let value = mappedRow[header];
             if (value === null || value === undefined) value = '';
             
-            // Asignamos clases de ancho seg��n la columna
+            // Asignamos clases de ancho seg¨²n la columna
             let cssClass = "text";
             if (idx === 0) cssClass += " col-codigo";
             else if (idx === 1) cssClass += " col-categoria";
@@ -1059,7 +1059,7 @@ export const downloadCSV = (data, fileName, bcvRate) => {
         </html>
     `;
 
-    // Cambiamos la extensi��n a .xls para que Excel lo abra de forma nativa con los anchos y estilos aplicados
+    // Cambiamos la extensi¨®n a .xls para que Excel lo abra de forma nativa con los anchos y estilos aplicados
     const blob = new Blob([htmlTable], { type: 'application/vnd.ms-excel;charset=utf-8;' });
     const link = document.createElement("a");
     const url = URL.createObjectURL(blob);
@@ -1071,15 +1071,15 @@ export const downloadCSV = (data, fileName, bcvRate) => {
 };
 
 // =========================================================================
-//  FUNCIÓN GENERADORA DE TICKET (DINÁMICA: TICKET TÉRMICO O FORMA LIBRE)
+//  FUNCIÃ“N GENERADORA DE TICKET (DINÃMICA: TICKET TÃ‰RMICO O FORMA LIBRE)
 // =========================================================================
-// 🚨 [NUEVO PARAMETRO] -> igtfUsd = 0
-// 🚨 [NUEVO PARAMETRO] -> discountUsd = 0
-// 🚨 [NUEVO PARAMETRO] -> userIdentity = null (Punto 4 UX/UI resuelto)
+// ðŸš¨ [NUEVO PARAMETRO] -> igtfUsd = 0
+// ðŸš¨ [NUEVO PARAMETRO] -> discountUsd = 0
+// ðŸš¨ [NUEVO PARAMETRO] -> userIdentity = null (Punto 4 UX/UI resuelto)
 export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISCAL', saleStatus = 'PAGADO', createdAt = new Date(), totalSaleUsd = 0, historicalRate = null, paymentMethod = 'NO ESPECIFICADO', bcvRate, igtfUsd = 0, discountUsd = 0, fiscalControlNumber = null, userIdentity = null) => {
 
-    // 🚨 FASE 1 - PUNTO 4: Inyección de Marca Blanca
-    // Fusionamos la configuración base (BMS Digital) con los datos fiscales reales de la empresa logueada
+    // ðŸš¨ FASE 1 - PUNTO 4: InyecciÃ³n de Marca Blanca
+    // Fusionamos la configuraciÃ³n base (BMS Digital) con los datos fiscales reales de la empresa logueada
     const brand = userIdentity ? { ...tenantConfig, ...userIdentity } : tenantConfig;
     const configFiscalBrand = brand.configFiscal || {};
 
@@ -1102,20 +1102,20 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     let rawTotalUsdGravable = 0;
     let hasAdvanceGlobal = false;
 
-    // 🚨 CONSTRUCCIÓN SIMULTÁNEA DE AMBOS FORMATOS
+    // ðŸš¨ CONSTRUCCIÃ“N SIMULTÃNEA DE AMBOS FORMATOS
     let itemsTicketHTML = '';
     let itemsFormaLibreHTML = '';
 
-    // 1. ITERACIÓN DE ITEMS (Con cumplimiento estricto Art. 34 Ley IVA)
+    // 1. ITERACIÃ“N DE ITEMS (Con cumplimiento estricto Art. 34 Ley IVA)
     itemsToPrint.forEach(item => {
         const priceUsd = parseFloat(item.price_at_moment_usd || item.price_usd || 0);
         const qty = parseFloat(item.quantity);
         const totalItemUsd = priceUsd * qty;
         
-        // Validación estricta de estatus gravable
+        // ValidaciÃ³n estricta de estatus gravable
         const isTaxable = (item.is_taxable === true || item.is_taxable === 'true' || item.is_taxable === 1);
         
-        // Asignación obligatoria del marcador (G) o (E) según Providencia
+        // AsignaciÃ³n obligatoria del marcador (G) o (E) segÃºn Providencia
         const taxMark = isTaxable ? ' (G)' : ' (E)';
 
         let isAdvance = false;
@@ -1149,11 +1149,11 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
             }
             totalRefBase += totalItemUsd;
 
-            // HTML para Ticket Térmico
+            // HTML para Ticket TÃ©rmico
             itemsTicketHTML += `
             <div class="item-row">
                 <div class="col-qty">${qty}</div>
-                <div class="col-desc">SERV. FINANCIERO (COMISIÓN)${taxMark}</div>
+                <div class="col-desc">SERV. FINANCIERO (COMISIÃ“N)${taxMark}</div>
                 <div class="col-price">${formatBs(commissionBs)}</div>
             </div>
             <div class="item-row" style="color:#555;">
@@ -1165,7 +1165,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
             // HTML para Forma Libre (Tabla)
             itemsFormaLibreHTML += `
             <tr>
-                <td style="text-align: left;">SERV. FINANCIERO (COMISIÓN)${taxMark}</td>
+                <td style="text-align: left;">SERV. FINANCIERO (COMISIÃ“N)${taxMark}</td>
                 <td style="text-align: center;">${qty}</td>
                 <td style="text-align: right;">${formatBs(commissionBs / qty)}</td>
                 <td style="text-align: right;">${formatBs(commissionBs)}</td>
@@ -1190,11 +1190,11 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
 
             const cleanName = item.name.replace(/\[CAP:.*?\]/i, '').trim();
             
-            // 🚨 UX PRO BLINDAJE: Limpieza nativa de decimales innecesarios (Ej: 10.000 -> 10 | 0.350 -> 0.35)
+            // ðŸš¨ UX PRO BLINDAJE: Limpieza nativa de decimales innecesarios (Ej: 10.000 -> 10 | 0.350 -> 0.35)
             // Esto asegura que la vista impresa sea impecable sin afectar la contabilidad.
             const displayQty = parseFloat(qty).toString();
 
-            // HTML para Ticket Térmico
+            // HTML para Ticket TÃ©rmico
             itemsTicketHTML += `
             <div class="item-row">
                 <div class="col-qty">${displayQty}</div>
@@ -1213,7 +1213,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         }
     });
 
-    // 🚨 [CÁLCULOS FINALES CON DESCUENTO PRORRATEADO E IGTF INYECTADO]
+    // ðŸš¨ [CÃLCULOS FINALES CON DESCUENTO PRORRATEADO E IGTF INYECTADO]
     let totalBsExento = rawTotalBsExento;
     let totalBsBase = rawTotalBsBase;
     let totalUsdGravable = rawTotalUsdGravable;
@@ -1231,12 +1231,12 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
             totalBsBase = rawTotalBsBase - (discountBs * proportionTaxable);
             totalBsExento = rawTotalBsExento - (discountBs * proportionExempt);
             
-            // Ajustamos la base en USD para no romper el cálculo final visual
+            // Ajustamos la base en USD para no romper el cÃ¡lculo final visual
             totalUsdGravable = rawTotalUsdGravable - (discountUsd * proportionTaxable);
         }
     }
 
-    // 🚨 LECTURA DINÁMICA DE IMPUESTOS Y MONEDAS DESDE EL TENANT
+    // ðŸš¨ LECTURA DINÃMICA DE IMPUESTOS Y MONEDAS DESDE EL TENANT
     const ivaRate = configFiscalBrand.defaultTaxRate !== undefined ? configFiscalBrand.defaultTaxRate : brand.defaultTaxRate;
     const igtfRateAmount = configFiscalBrand.igtfRate !== undefined ? configFiscalBrand.igtfRate : brand.igtfRate;
     const taxName = configFiscalBrand.taxName || brand.taxName;
@@ -1246,7 +1246,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     const ivaBs = totalBsBase * ivaRate;
     const ivaUsd = totalUsdGravable * ivaRate;
     
-    // IGTF convertido a Bolívares
+    // IGTF convertido a BolÃ­vares
     const igtfBs = igtfUsd * rate;
 
     // Sumatoria Total ajustada con Impuestos
@@ -1258,9 +1258,9 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     const clientDir = customer.institution || '';
 
     // =========================================================
-    // 🚨 FASE 5: LÓGICA DE BLINDAJE FISCAL MULTI-MODAL
+    // ðŸš¨ FASE 5: LÃ“GICA DE BLINDAJE FISCAL MULTI-MODAL
     // =========================================================
-    // Ahora reconocemos Forma Libre y Electrónica como facturas legales
+    // Ahora reconocemos Forma Libre y ElectrÃ³nica como facturas legales
     const isFiscal = ['FISCAL', 'FORMA_LIBRE', 'ELECTRONIC', 'ELECTRONIC_BILLING'].includes(invoiceType);
     const isCredit = saleStatus === 'PENDIENTE' || saleStatus === 'PARCIAL';
 
@@ -1269,12 +1269,12 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
 
     if (!isFiscal) {
         docTitle = 'ORDEN DE DESPACHO';
-        noFiscalWarning = '<div class="warning-box">DOCUMENTO NO VÁLIDO COMO FACTURA</div>';
+        noFiscalWarning = '<div class="warning-box">DOCUMENTO NO VÃLIDO COMO FACTURA</div>';
     }
     
     if (isCredit && !isFiscal) {
-        docTitle = 'CONTROL DE CRÉDITO';
-        noFiscalWarning = '<div class="warning-box">DOCUMENTO NO VÁLIDO COMO FACTURA</div>';
+        docTitle = 'CONTROL DE CRÃ‰DITO';
+        noFiscalWarning = '<div class="warning-box">DOCUMENTO NO VÃLIDO COMO FACTURA</div>';
     }
     
     if (isVoided) {
@@ -1284,29 +1284,29 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     const dateStr = new Date(createdAt).toLocaleString('es-VE');
 
     // =====================================================================
-    // 🚨 RENDERIZADO 1: FORMA LIBRE (Media Carta / Carta)
+    // ðŸš¨ RENDERIZADO 1: FORMA LIBRE (Media Carta / Carta)
     // =====================================================================
-    // Leemos el modo directamente desde la configuración de la empresa inyectada
+    // Leemos el modo directamente desde la configuraciÃ³n de la empresa inyectada
     const isFormaLibreMode = invoiceType === 'FORMA_LIBRE' || configFiscalBrand.invoiceMode === 'FORMA_LIBRE' || brand.invoiceMode === 'FORMA_LIBRE';
         
     if (isFormaLibreMode && isFiscal && !isCredit) {
             
-            // 🛡�?PUNTO 1: CALCE DINÁMICO (Configurable por el usuario para esquivar el membrete)
+            // ðŸ›¡ï¸?PUNTO 1: CALCE DINÃMICO (Configurable por el usuario para esquivar el membrete)
             const marginTopMM = configFiscalBrand.formaLibreMarginTop || brand.formaLibreMarginTop || 45; 
             const marginLeftMM = configFiscalBrand.formaLibreMarginLeft || brand.formaLibreMarginLeft || 10;
             const formSize = configFiscalBrand.printerPaperSize || brand.formaLibrePaperSize || 'half-letter';
             const pageHeight = formSize === 'letter' ? '279mm' : '140mm';
 
-            // 🛡�?PUNTO 2: IDENTIFICACIÓN CON SERIE DINÁMICA BLINDADA
+            // ðŸ›¡ï¸?PUNTO 2: IDENTIFICACIÃ“N CON SERIE DINÃMICA BLINDADA
             let docSerie = configFiscalBrand.formaLibreSerie || brand.formaLibreSerie || 'SERIE - A';
             
-            // 1. Rescate Seguro Asíncrono (Lee lo que inyectó el Modal temporalmente)
+            // 1. Rescate Seguro AsÃ­ncrono (Lee lo que inyectÃ³ el Modal temporalmente)
             try {
                 const printSerie = localStorage.getItem('bms_print_serie');
                 const activeRegister = JSON.parse(localStorage.getItem('bms_active_register'));
                 
                 if (printSerie) {
-                    docSerie = printSerie; // 🚨 Prioridad 1: Lee la variable del puente asíncrono (3 segundos)
+                    docSerie = printSerie; // ðŸš¨ Prioridad 1: Lee la variable del puente asÃ­ncrono (3 segundos)
                 } else if (activeRegister && activeRegister.serie) {
                     docSerie = activeRegister.serie; // Prioridad 2: La caja abierta actualmente
                 }
@@ -1314,7 +1314,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
                 // Ignorar silenciosamente si no existe
             }
 
-            // 2. Extracción Regex Mejorada y Estricta (Ej: Extrae la "B" de "B00000003")
+            // 2. ExtracciÃ³n Regex Mejorada y Estricta (Ej: Extrae la "B" de "B00000003")
             if (fiscalControlNumber && typeof fiscalControlNumber === 'string') {
                 const match = fiscalControlNumber.match(/^[a-zA-Z]+/);
                 if (match && match[0]) {
@@ -1322,10 +1322,10 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
                 }
             }
 
-            // 🛡�?BLINDAJE DE FORMATO: Si solo nos dio una letra (Ej: "B"), lo convertimos a "SERIE - B"
+            // ðŸ›¡ï¸?BLINDAJE DE FORMATO: Si solo nos dio una letra (Ej: "B"), lo convertimos a "SERIE - B"
             const formattedSerie = docSerie.length === 1 ? `SERIE - ${docSerie.toUpperCase()}` : docSerie;
 
-            // 🚀 FIX UX APLICADO: Extraemos solo los números de forma segura
+            // ðŸš€ FIX UX APLICADO: Extraemos solo los nÃºmeros de forma segura
             const cleanFormaLibreNum = String(saleId).replace(/[^0-9]/g, '');
 
             // 3. Armado Final Inteligente
@@ -1369,13 +1369,13 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         <div><b>CI/RIF:</b> ${clientId}</div>
     </div>
     <div style="margin-bottom: 15px;">
-        <div><b>Dirección:</b> ${clientDir || 'S/D'}</div>
+        <div><b>DirecciÃ³n:</b> ${clientDir || 'S/D'}</div>
     </div>
 
     <table style="width: 100%; border-collapse: collapse; margin-bottom: 15px;">
         <thead>
             <tr style="border-bottom: 1px dashed #000;">
-                <th style="text-align: left; padding-bottom: 4px;">Descripción</th>
+                <th style="text-align: left; padding-bottom: 4px;">DescripciÃ³n</th>
                 <th style="text-align: center; padding-bottom: 4px;">Cantidad</th>
                 <th style="text-align: right; padding-bottom: 4px;">Precio Bs</th>
                 <th style="text-align: right; padding-bottom: 4px;">Total Bs</th>
@@ -1388,13 +1388,13 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
 
     <div style="display: flex; justify-content: space-between; border-top: 1px solid #000; padding-top: 10px;">
         <div style="width: 50%; font-size: 10px; line-height: 1.4;">
-            <p>Según el Art. 25 Ley del IVA y Art. 51<br/>Reglamento de la Ley del IVA.</p>
+            <p>SegÃºn el Art. 25 Ley del IVA y Art. 51<br/>Reglamento de la Ley del IVA.</p>
             <p style="margin-top: 10px;">
                 <b>Tasa B.C.V:</b> ${formatBs(rate)}<br/>
                 <b>Base IGTF Bs:</b> ${igtfUsd > 0 ? formatBs(totalGeneralRef * rate) : '0,00'} &nbsp;&nbsp; <b>IGTF ${(igtfRateAmount * 100).toFixed(0)}% Bs:</b> ${formatBs(igtfBs)}
             </p>
             <p><b>Cajero:</b> CAJA PRINCIPAL &nbsp;&nbsp;&nbsp; <b>Total a Pagar $:</b> ${totalGeneralRef.toFixed(2)}</p>
-            ${hasAdvanceGlobal ? '<p style="margin-top:5px; font-size:8px;">* AVANCE EFECTIVO: Operación no sujeta a venta.</p>' : ''}
+            ${hasAdvanceGlobal ? '<p style="margin-top:5px; font-size:8px;">* AVANCE EFECTIVO: OperaciÃ³n no sujeta a venta.</p>' : ''}
         </div>
         <div style="width: 45%; font-size: 11px;">
             <div style="display: flex; justify-content: space-between; margin-bottom:2px;"><span>Sub Total Bs:</span> <span>${formatBs(rawTotalBsExento + rawTotalBsBase)}</span></div>
@@ -1410,9 +1410,9 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     }
 
     // =====================================================================
-    // 🚨 RENDERIZADO 2: TICKET TÉRMICO NORMAL (Control Interno / Imp. Fiscal)
+    // ðŸš¨ RENDERIZADO 2: TICKET TÃ‰RMICO NORMAL (Control Interno / Imp. Fiscal)
     // =====================================================================
-    // 🛡�?PUNTOS 1, 2, 3 y 4 APLICADOS AQUÍ PARA EL TICKET PEQUEÑO
+    // ðŸ›¡ï¸?PUNTOS 1, 2, 3 y 4 APLICADOS AQUÃ PARA EL TICKET PEQUEÃ‘O
     const ticketPaperSize = configFiscalBrand.printerPaperSize || brand.printerPaperSize || '80mm';
     const is58mm = ticketPaperSize === '58mm';
     const finalCompanyName = brand.companyName || brand.tradeName || 'EMPRESA NO DEFINIDA';
@@ -1420,11 +1420,11 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     const finalCompanyAddress = brand.companyAddress || 'Venezuela';
     const finalCompanyPhone = brand.companyPhone || '';
     
-    // Extracción segura del mensaje al pie
-    const receiptSecondary = configFiscalBrand.receiptSecondaryMessage || brand.receiptSecondaryMessage || 'Recibí conforme mercancía y servicios.';
+    // ExtracciÃ³n segura del mensaje al pie
+    const receiptSecondary = configFiscalBrand.receiptSecondaryMessage || brand.receiptSecondaryMessage || 'RecibÃ­ conforme mercancÃ­a y servicios.';
     const receiptFooter = configFiscalBrand.receiptFooterMessage || brand.receiptFooterMessage || '*** GRACIAS POR SU COMPRA ***';
 
-    // 🚀 FIX UX APLICADO: Extraemos los números exactos enviados desde el frontend (saleId ahora trae el correlativo)
+    // ðŸš€ FIX UX APLICADO: Extraemos los nÃºmeros exactos enviados desde el frontend (saleId ahora trae el correlativo)
     const cleanRawNum = String(saleId).replace(/[^0-9]/g, '');
     const ticketNumber = cleanRawNum.padStart(8, '0');
 
@@ -1437,7 +1437,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap');
         
-        /* 🚨 BLINDAJE CSS: DISEÑO UX EN PANTALLA Y CORRECCIÓN DE CORTE EN PAPEL */
+        /* ðŸš¨ BLINDAJE CSS: DISEÃ‘O UX EN PANTALLA Y CORRECCIÃ“N DE CORTE EN PAPEL */
         * { box-sizing: border-box; margin: 0; padding: 0; }
         
         @page { 
@@ -1482,7 +1482,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         .header-title { font-size: ${is58mm ? '13px' : '14px'}; margin-bottom: 2px; text-align: center; }
         .header-meta { font-size: ${is58mm ? '8.5px' : '9px'}; text-align: center; }
         
-        /* 🚨 CORRECCIÓN UX PANTALLA: Rectángulo negro con texto blanco */
+        /* ðŸš¨ CORRECCIÃ“N UX PANTALLA: RectÃ¡ngulo negro con texto blanco */
         .doc-type { margin-top: 6px; margin-bottom: 2px; font-size: ${is58mm ? '12px' : '14px'}; font-weight: 900; background: #000; color: #fff; text-align: center; letter-spacing: 0.5px; padding: 4px 0; border: 2px solid #000; }
         
         .warning-box { margin-top: 2px; font-size: ${is58mm ? '9px' : '10px'}; font-weight: 900; border: 2px solid #000; padding: 3px; text-align: center; }
@@ -1510,7 +1510,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         
         .watermark { position: fixed; top: 35%; left: 50%; transform: translate(-50%, -50%) rotate(-30deg); font-size: 32px; color: rgba(0, 0, 0, 0.1); border: 4px solid rgba(0, 0, 0, 0.1); padding: 5px; z-index: 999; font-weight: 900; pointer-events: none; }
         
-        /* 🚨 REGLAS ESTRICTAS PARA LA IMPRESORA TÉRMICA (PAPEL FÍSICO) */
+        /* ðŸš¨ REGLAS ESTRICTAS PARA LA IMPRESORA TÃ‰RMICA (PAPEL FÃSICO) */
         @media print {
             html, body { 
                 background-color: #ffffff !important; 
@@ -1528,11 +1528,11 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
                 
                 margin: 0 !important; 
                 
-                /* 🚨 EL SECRETO DEL CENTRADO FÍSICO: Empujamos 5mm a la derecha desde adentro */
+                /* ðŸš¨ EL SECRETO DEL CENTRADO FÃSICO: Empujamos 5mm a la derecha desde adentro */
                 padding: 0 1mm 0 5mm !important; 
             }
             
-            /* 🚨 MAGIA UX: Invertimos los colores solo al imprimir para que la térmica no falle */
+            /* ðŸš¨ MAGIA UX: Invertimos los colores solo al imprimir para que la tÃ©rmica no falle */
             .doc-type {
                 background-color: #fff !important;
                 color: #000 !important;
@@ -1558,7 +1558,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         </div>
 
         <div class="client-grid">
-            <div class="client-row"><span class="label">RAZÓN SOCIAL:</span><span class="val">${clientName}</span></div>
+            <div class="client-row"><span class="label">RAZÃ“N SOCIAL:</span><span class="val">${clientName}</span></div>
             <div class="client-row"><span class="label">CI/RIF:</span><span class="val nums">${clientId}</span></div>
             ${clientDir ? `<div class="client-row"><span class="label">DIR:</span><span class="val" style="font-size:${is58mm ? '8px' : '8px'}; white-space: normal; text-align: right;">${clientDir.substring(0, 140)}</span></div>` : ''}
             <div class="divider"></div>
@@ -1575,7 +1575,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         <div class="item-container">
             <div class="item-header">
                 <div class="col-qty">CANT</div>
-                <div class="col-desc">DESCRIPCIÓN</div>
+                <div class="col-desc">DESCRIPCIÃ“N</div>
                 <div class="col-price">TOTAL</div>
             </div>
             <div class="nums">
@@ -1620,17 +1620,17 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         </div>
 
         <div style="margin-top: 6px; border-top: 1px dashed #000; padding-top: 4px;">
-            <div class="bold" style="font-size: ${is58mm ? '9px' : '10px'};">MÉTODO DE PAGO:</div>
+            <div class="bold" style="font-size: ${is58mm ? '9px' : '10px'};">MÃ‰TODO DE PAGO:</div>
             <div style="font-size: ${is58mm ? '10px' : '11px'}; margin-top: 2px;" class="bold">
                 ${paymentMethod}
             </div>
         </div>
 
-        ${isCredit ? '<div class="text-center black warning-box">VENTA A CRÉDITO - POR PAGAR</div>' : ''}
+        ${isCredit ? '<div class="text-center black warning-box">VENTA A CRÃ‰DITO - POR PAGAR</div>' : ''}
 
         <div class="legal-box">
             ${receiptSecondary}
-            ${hasAdvanceGlobal ? '<br/><br/><strong>* AVANCE EFECTIVO:</strong> Declaro recibir a mi satisfacción el monto detallado como "ENTREGA DE EFECTIVO", operación no sujeta a venta.' : ''}
+            ${hasAdvanceGlobal ? '<br/><br/><strong>* AVANCE EFECTIVO:</strong> Declaro recibir a mi satisfacciÃ³n el monto detallado como "ENTREGA DE EFECTIVO", operaciÃ³n no sujeta a venta.' : ''}
         </div>
 
         <div class="text-center" style="font-size:${is58mm ? '9px' : '10px'}; margin-top:10px; font-weight: bold; padding-bottom: 20px;">
@@ -1643,18 +1643,18 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
 `;
     }
 
-// --- FUNCIÓN REPORTE PDF (UX PREMIUM MARCA BLANCA) ---
+// --- FUNCIÃ“N REPORTE PDF (UX PREMIUM MARCA BLANCA) ---
 export const printClosingReport = (shift, tenantIdentity = null) => {
     const doc = new jsPDF();
     const pageWidth = doc.internal.pageSize.width;
     const pageHeight = doc.internal.pageSize.height;
 
-    // 🚀 EXTRACCIÓN DINÁMICA DE MARCA BLANCA (Con Fallbacks de Seguridad)
+    // ðŸš€ EXTRACCIÃ“N DINÃMICA DE MARCA BLANCA (Con Fallbacks de Seguridad)
     const companyName = tenantIdentity?.companyName || tenantIdentity?.tradeName || tenantConfig.companyName || 'EMPRESA';
     const companyDoc = tenantIdentity?.companyDocument || tenantConfig.companyDocument || 'J-00000000-0';
     const companyAddress = tenantIdentity?.companyAddress || tenantConfig.companyAddress || 'Venezuela';
 
-    // --- 🏢 DATOS FISCALES DINÁMICOS ---
+    // --- ðŸ¢ DATOS FISCALES DINÃMICOS ---
     const FISCAL_INFO = {
         name: companyName,
         rif: companyDoc,
@@ -1694,7 +1694,7 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
     doc.text(`CONTROL FISCAL INTERNO`, pageWidth - 14, 15, { align: 'right' });
 
     doc.setFontSize(9);
-    // 🚀 FIX APLICADO: Imprimimos el correlativo interno secuencial si existe, sino caemos al ID global
+    // ðŸš€ FIX APLICADO: Imprimimos el correlativo interno secuencial si existe, sino caemos al ID global
     doc.text(`TURNO ID: #${shift.correlativo_interno || shift.id}`, pageWidth - 14, 22, { align: 'right' });
     doc.text(`${new Date(shift.opened_at).toLocaleDateString('es-VE')} ${new Date().toLocaleTimeString('es-VE')}`, pageWidth - 14, 30, { align: 'right' });
 
@@ -1703,7 +1703,7 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
     doc.setFontSize(11);
     doc.setTextColor(...colors.textDark);
     doc.setFont('helvetica', 'bold');
-    doc.text("1. CONCILIACIÓN DE EFECTIVO (GAVETA)", 14, y);
+    doc.text("1. CONCILIACIÃ“N DE EFECTIVO (GAVETA)", 14, y);
 
     doc.setDrawColor(...colors.accent);
     doc.setLineWidth(0.5);
@@ -1754,7 +1754,7 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
     doc.setFontSize(11);
     doc.setTextColor(...colors.textDark);
     doc.setFont('helvetica', 'bold');
-    doc.text("2. DESGLOSE POR MÉTODO DE PAGO", 14, y);
+    doc.text("2. DESGLOSE POR MÃ‰TODO DE PAGO", 14, y);
     doc.setDrawColor(...colors.accent);
     doc.line(14, y + 2, pageWidth - 14, y + 2);
     y += 12;
@@ -1762,7 +1762,7 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
     doc.setFillColor(...colors.bgRow);
     doc.rect(14, y - 6, pageWidth - 28, 10, 'F');
     doc.setFontSize(9);
-    doc.text("MÉTODO", 18, y);
+    doc.text("MÃ‰TODO", 18, y);
     doc.text("ESPERADO (SISTEMA)", 90, y, { align: 'right' });
     doc.text("CONTADO (REAL)", 140, y, { align: 'right' });
     doc.text("DIFERENCIA", 190, y, { align: 'right' });
@@ -1810,7 +1810,7 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
     };
 
     drawTableRow("Efectivo (Gaveta)", esperadoVes, esperadoUsd, parseFloat(shift.real_cash_ves || 0), parseFloat(shift.real_cash_usd || 0));
-    drawTableRow("Pago Móvil", parseFloat(shift.system_pago_movil || 0), 0, parseFloat(shift.real_pago_movil || 0), 0);
+    drawTableRow("Pago MÃ³vil", parseFloat(shift.system_pago_movil || 0), 0, parseFloat(shift.real_pago_movil || 0), 0);
     drawTableRow("Punto de Venta", parseFloat(shift.system_punto || 0), 0, parseFloat(shift.real_punto || 0), 0);
     drawTableRow("Zelle", 0, parseFloat(shift.system_zelle || 0), 0, parseFloat(shift.real_zelle || 0));
 
@@ -1825,15 +1825,15 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
 };
 
 
-// --- FUNCI��N GENERAR REPORTE PDF (DISE?O MODERNO: MARCA BLANCA FULL PRO) ---
+// --- FUNCI¨®N GENERAR REPORTE PDF (DISE?O MODERNO: MARCA BLANCA FULL PRO) ---
 export const exportReportToPDF = (analyticsData, reportDateRange, tenantBrand = null) => {
     if (!analyticsData || !analyticsData.salesOverTime) {
-        return Swal.fire('Sin datos', 'No hay informaci��n para generar el reporte.', 'warning');
+        return Swal.fire('Sin datos', 'No hay informaci¨®n para generar el reporte.', 'warning');
     }
 
     const doc = new jsPDF();
 
-    // ?? EXTRACCI��N BLINDADA CON SANITIZADOR
+    // ?? EXTRACCI¨®N BLINDADA CON SANITIZADOR
     const brandName = (tenantBrand?.companyName || tenantBrand?.tradeName || tenantConfig?.companyName || 'BMS Digital');
     const safeName = sanitizePDF(brandName);
     const safeId = tenantBrand?.companyDocument || tenantBrand?.id_number || tenantConfig?.companyDocument || tenantConfig?.id_number || 'J-00000000-0';
@@ -1883,7 +1883,7 @@ export const exportReportToPDF = (analyticsData, reportDateRange, tenantBrand = 
     doc.setFont('helvetica', 'bold');
     doc.text("Reporte Gerencial", 14, 25);
 
-    // IMPRESI��N DE DATOS JUR��DICOS MULTI-INQUILINO
+    // IMPRESI¨®N DE DATOS JUR¨ªDICOS MULTI-INQUILINO
     let headerY = 31;
     doc.setFontSize(10);
     doc.setTextColor(...colors.darkText);
@@ -2052,7 +2052,7 @@ doc.text(`Periodo: ${dateStart} al ${dateEnd}`, 14, headerY);
         body: (analyticsData.salesByCategory || []).map(row => {
             const percentage = totalUSD > 0 ? (parseFloat(row.total_usd || 0) / totalUSD * 100).toFixed(1) : 0;
             
-            // ?? APLICANDO SANITIZADOR A LA CATEGOR��A
+            // ?? APLICANDO SANITIZADOR A LA CATEGOR¨ªA
             let catName = sanitizePDF(row.category || 'Sin Categoria');
             if (catName.toLowerCase().includes('categoria') || catName.toLowerCase().includes('categora')) {
                 catName = 'Sin Categoria';
@@ -2100,7 +2100,7 @@ export const printLowStockReportPDF = (allProducts, bcvRate, userIdentity = null
         return Swal.fire('Inventario Sano', 'No existen articulos en nivel critico de reposicion.', 'info');
     }
 
-    // ?? 2. ORDEN LEGAL VENEZOLANO Y LOG��STICO: Alfab��ticamente por Categor��a, luego por Nombre
+    // ?? 2. ORDEN LEGAL VENEZOLANO Y LOG¨ªSTICO: Alfab¨¦ticamente por Categor¨ªa, luego por Nombre
     lowStockProducts.sort((a, b) => {
         const catA = (a.category || '').toUpperCase();
         const catB = (b.category || '').toUpperCase();
@@ -2180,7 +2180,7 @@ export const printLowStockReportPDF = (allProducts, bcvRate, userIdentity = null
     // Tabla de Productos Bimonetaria
     autoTable(doc, {
         startY: startY + 22,
-        // ?? UX PRO: Intercambiamos Categor��a y Descripci��n para mayor orden visual
+        // ?? UX PRO: Intercambiamos Categor¨ªa y Descripci¨®n para mayor orden visual
         head: [['CODIGO', 'CATEGORIA', 'DESCRIPCION', 'EXISTENCIA', 'COSTO (Bs)', 'COSTO (Ref)', 'TOTAL (Bs)', 'TOTAL (Ref)']],
         body: lowStockProducts.map(p => {
             const stock = parseFloat(p.stock) || 0;
@@ -2190,7 +2190,7 @@ export const printLowStockReportPDF = (allProducts, bcvRate, userIdentity = null
             const priceBs = priceUsd * bcvRate;
             const totalBs = totalUSD * bcvRate;
             
-            // UX PRO: Normalizaci��n de la unidad de medida (Kilo -> KG)
+            // UX PRO: Normalizaci¨®n de la unidad de medida (Kilo -> KG)
             let unitMeasure = (p.unit_measure || 'UND').toUpperCase().trim();
             if (unitMeasure === 'KILO' || unitMeasure === 'KILOGRAMO') unitMeasure = 'KG';
             else if (unitMeasure === 'LITRO') unitMeasure = 'LT';
@@ -2214,8 +2214,8 @@ export const printLowStockReportPDF = (allProducts, bcvRate, userIdentity = null
         headStyles: { fillColor: colors.header, textColor: 255, fontStyle: 'bold', halign: 'center' },
         columnStyles: {
             0: { cellWidth: 20 },
-            1: { cellWidth: 25 }, // Asignamos ancho fijo a la Categor��a
-            2: { cellWidth: 'auto' }, // La Descripci��n toma el espacio restante
+            1: { cellWidth: 25 }, // Asignamos ancho fijo a la Categor¨ªa
+            2: { cellWidth: 'auto' }, // La Descripci¨®n toma el espacio restante
             3: { halign: 'center', fontStyle: 'bold', textColor: colors.accent },
             4: { halign: 'right' }, 
             5: { halign: 'right', textColor: [0, 86, 179] }, 
@@ -2257,7 +2257,7 @@ export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = 
             else if (diffDays <= 30) status = 'CRITICO';
             else if (diffDays <= 60) status = 'PRECAUCION';
 
-            // ?? UX PRO: Normalizaci��n de unidad (Kilo -> KG)
+            // ?? UX PRO: Normalizaci¨®n de unidad (Kilo -> KG)
             let unitMeasure = (prod.unit_measure || 'UND').toUpperCase().trim();
             if (unitMeasure === 'KILO' || unitMeasure === 'KILOGRAMO') unitMeasure = 'KG';
             else if (unitMeasure === 'LITRO') unitMeasure = 'LT';
@@ -2282,20 +2282,20 @@ export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = 
         return Swal.fire('Inventario Sano', 'No hay productos perecederos con riesgo de vencimiento o no tienen fecha asignada.', 'info');
     }
 
-    // ?? ORDEN LEGAL Y SANITARIO (PRINCIPIO MIXTO): Categor��a -> D��as Restantes (FEFO) -> Nombre
+    // ?? ORDEN LEGAL Y SANITARIO (PRINCIPIO MIXTO): Categor¨ªa -> D¨ªas Restantes (FEFO) -> Nombre
     batchRows.sort((a, b) => {
-        // 1. Agrupamos por Categor��a (A -> Z)
+        // 1. Agrupamos por Categor¨ªa (A -> Z)
         const catA = (a.category || '').toUpperCase();
         const catB = (b.category || '').toUpperCase();
         if (catA < catB) return -1;
         if (catA > catB) return 1;
         
-        // 2. Si son de la misma categor��a, el m��s cr��tico (FEFO) va primero
+        // 2. Si son de la misma categor¨ªa, el m¨¢s cr¨ªtico (FEFO) va primero
         if (a.days_left !== b.days_left) {
             return a.days_left - b.days_left;
         }
 
-        // 3. Si empatan en categor��a y fecha, ordenamos por Nombre (A -> Z)
+        // 3. Si empatan en categor¨ªa y fecha, ordenamos por Nombre (A -> Z)
         const nameA = (a.name || '').toUpperCase();
         const nameB = (b.name || '').toUpperCase();
         return nameA.localeCompare(nameB);
@@ -2331,7 +2331,7 @@ export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = 
     doc.setFont('helvetica', 'normal');
     doc.text("TRAZABILIDAD DE PRODUCTOS PERECEDEROS Y DISPOSICION SANITARIA", 14, 18);
     
-    // Sanitizar Raz��n Social
+    // Sanitizar Raz¨®n Social
     const safeName = finalCompanyName.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     doc.text(`RIF: ${finalCompanyDocument}  |  Razon Social: ${safeName}`, 14, 25);
 
@@ -2352,7 +2352,7 @@ export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = 
             const cleanName = r.name ? r.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").substring(0, 35) : 'N/A';
             const cleanCat = r.category ? r.category.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : 'General';
             
-            // UX PRO: Agrupamos Estatus y D��as en una sola columna para ganar espacio y limpieza
+            // UX PRO: Agrupamos Estatus y D¨ªas en una sola columna para ganar espacio y limpieza
             let statusText = r.status === 'VENCIDO' ? 'VENCIDO' : `${r.status} (${r.days_left} dias)`;
 
             return [
@@ -2370,8 +2370,8 @@ export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = 
         headStyles: { fillColor: colors.header, textColor: 255, fontStyle: 'bold', halign: 'center' },
         columnStyles: {
             0: { cellWidth: 20 },
-            1: { cellWidth: 30 }, // Ancho estricto para Categor��a
-            2: { cellWidth: 'auto' }, // Descripci��n toma el resto
+            1: { cellWidth: 30 }, // Ancho estricto para Categor¨ªa
+            2: { cellWidth: 'auto' }, // Descripci¨®n toma el resto
             3: { halign: 'center', fontStyle: 'bold' }, 
             4: { halign: 'center', fontStyle: 'bold' }, 
             5: { halign: 'right', fontStyle: 'bold' }, 
@@ -2379,7 +2379,7 @@ export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = 
             7: { halign: 'right', fontStyle: 'bold', textColor: [0, 86, 179] } 
         },
         didParseCell: function(data) {
-            // Sem��foro visual en la nueva columna de Estatus (Index 4)
+            // Sem¨¢foro visual en la nueva columna de Estatus (Index 4)
             if (data.column.index === 4 && data.section === 'body') {
                 const val = data.cell.raw;
                 if (val.includes('VENCIDO')) data.cell.styles.textColor = [225, 29, 72];
@@ -2396,7 +2396,7 @@ export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = 
     doc.setTextColor(100, 116, 139);
     doc.text("Base Legal: Normas de Buenas Practicas de Almacenamiento y Distribucion (SACS) y Providencia Administrativa 0071.", 14, finalY);
     
-    // ?? Agregamos la justificaci��n del ordenamiento en el footer
+    // ?? Agregamos la justificaci¨®n del ordenamiento en el footer
     doc.text("Principio Mixto aplicado: Agrupacion por rubro (Legal) y ordenamiento por fecha critica FEFO (Sanitario).", 14, finalY + 4);
 
     doc.setDrawColor(203, 213, 225);
@@ -2407,11 +2407,11 @@ export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = 
 };
 
 // =========================================================================
-// ?? 3. REPORTE DE CONCILIACI��N Y DESVIACIONES DE INVENTARIO (AUDITOR��A / UX PRO)
+// ?? 3. REPORTE DE CONCILIACI¨®N Y DESVIACIONES DE INVENTARIO (AUDITOR¨ªA / UX PRO)
 // =========================================================================
 export const printInventoryReconciliationPDF = (countedData, allProducts, bcvRate, userIdentity = null) => {
     
-    // 1. FILTRADO Y CRUCE MATEM��TICO (Te��rico vs F��sico)
+    // 1. FILTRADO Y CRUCE MATEM¨¢TICO (Te¨®rico vs F¨ªsico)
     let reconciliationRows = [];
 
     // Tomamos los datos contados o el inventario general si no hay conteo previo ingresado
@@ -2423,7 +2423,7 @@ export const printInventoryReconciliationPDF = (countedData, allProducts, bcvRat
         const masterItem = allProducts.find(p => p.id === item.id) || item;
         const stockTeorico = parseFloat(masterItem.stock) || 0;
         
-        // Si el ��tem viene de un conteo f��sico interactivo, usar�� item.physical_stock, de lo contrario asumimos el te��rico para an��lisis
+        // Si el ¨ªtem viene de un conteo f¨ªsico interactivo, usar¨¢ item.physical_stock, de lo contrario asumimos el te¨®rico para an¨¢lisis
         const stockFisico = item.physical_stock !== undefined ? parseFloat(item.physical_stock) : stockTeorico;
         const diferencia = stockFisico - stockTeorico;
 
@@ -2456,10 +2456,10 @@ export const printInventoryReconciliationPDF = (countedData, allProducts, bcvRat
     });
 
     if (reconciliationRows.length === 0) {
-        return Swal.fire('Sin Datos', 'No hay registros v��lidos para realizar la conciliaci��n.', 'info');
+        return Swal.fire('Sin Datos', 'No hay registros v¨¢lidos para realizar la conciliaci¨®n.', 'info');
     }
 
-    // 2. ORDEN LEGAL VENEZOLANO: Categor��a -> Nombre
+    // 2. ORDEN LEGAL VENEZOLANO: Categor¨ªa -> Nombre
     reconciliationRows.sort((a, b) => {
         const catA = (a.category || '').toUpperCase();
         const catB = (b.category || '').toUpperCase();
@@ -2473,7 +2473,7 @@ export const printInventoryReconciliationPDF = (countedData, allProducts, bcvRat
     const finalCompanyName = brand.companyName || brand.tradeName || tenantConfig.companyName;
     const finalCompanyDocument = brand.companyDocument || tenantConfig.companyDocument;
 
-    const doc = new jsPDF('l', 'mm', 'a4'); // Horizontal para m��xima visibilidad gerencial
+    const doc = new jsPDF('l', 'mm', 'a4'); // Horizontal para m¨¢xima visibilidad gerencial
     const pageWidth = doc.internal.pageSize.width;
 
     const colors = {
@@ -2509,7 +2509,7 @@ export const printInventoryReconciliationPDF = (countedData, allProducts, bcvRat
     doc.text(`Tasa BCV: Bs ${formatBs(bcvRate)}`, pageWidth - 14, 18, { align: 'right' });
     doc.text(`Expresado en: Bs y Divisa Referencial (Ref)`, pageWidth - 14, 25, { align: 'right' });
 
-    // 4. TABLA DE CONCILIACI��N
+    // 4. TABLA DE CONCILIACI¨®N
     autoTable(doc, {
         startY: 42,
         head: [['CODIGO', 'CATEGORIA', 'DESCRIPCION', 'TEORICO', 'FISICO', 'DIFERENCIA', 'ESTATUS', 'IMPACTO (Bs)', 'IMPACTO (Ref)']],
@@ -2543,7 +2543,7 @@ export const printInventoryReconciliationPDF = (countedData, allProducts, bcvRat
             8: { halign: 'right', fontStyle: 'bold', textColor: [0, 86, 179] }
         },
         didParseCell: function(data) {
-            // Pintar la columna de Estatus (Index 6) seg��n el resultado del cruce
+            // Pintar la columna de Estatus (Index 6) seg¨²n el resultado del cruce
             if (data.column.index === 6 && data.section === 'body') {
                 const val = data.cell.raw;
                 if (val.includes('FALTANTE')) data.cell.styles.textColor = colors.accent;
@@ -2567,7 +2567,7 @@ export const printInventoryReconciliationPDF = (countedData, allProducts, bcvRat
     doc.save(`Conciliacion_Inventario_${new Date().toISOString().split('T')[0]}.pdf`);
 };
 
-// --- NUEVO: REIMPRIMIR ACTA HIST��RICA DE AUDITOR��A ---
+// --- NUEVO: REIMPRIMIR ACTA HIST¨®RICA DE AUDITOR¨ªA ---
 export const printHistoricalAuditPDF = (auditData, userIdentity = null) => {
     const { header, details } = auditData;
     const brand = userIdentity ? { ...tenantConfig, ...userIdentity } : tenantConfig;
@@ -2582,12 +2582,12 @@ export const printHistoricalAuditPDF = (auditData, userIdentity = null) => {
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     
-    // ?? FIX UX: Textos sin tildes para evitar corrupci��n en jsPDF
+    // ?? FIX UX: Textos sin tildes para evitar corrupci¨®n en jsPDF
     doc.text("COPIA FIEL: ACTA DE AUDITORIA DE INVENTARIO", 14, 12);
 
     doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
-    // ?? FIX UX: "C��DIGO" a "CODIGO"
+    // ?? FIX UX: "C¨®DIGO" a "CODIGO"
     doc.text(`CODIGO DE ACTA: ${header.audit_code} | RESPONSABLE: ${header.auditor_name.toUpperCase()}`, 14, 18);
     
     const safeName = (brand.companyName || 'Empresa').normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -2641,21 +2641,21 @@ export const printHistoricalAuditPDF = (auditData, userIdentity = null) => {
     const finalY = doc.lastAutoTable.finalY + 10;
     doc.setFontSize(8);
     doc.setTextColor(100);
-    // ?? FIX UX: "auditor��a" a "auditoria"
+    // ?? FIX UX: "auditor¨ªa" a "auditoria"
     doc.text("Este documento es una copia fiel de la auditoria ejecutada y almacenada en la base de datos inmutable.", 14, finalY);
     doc.text("Base Legal: Art. 177 Reglamento de la Ley de ISLR.", 14, finalY + 4);
 
     doc.save(`Copia_Acta_${header.audit_code}.pdf`);
 };
 
-// --- NUEVO: GU��A DE TRASLADO LEGAL (LOG��STICA Y DELIVERY) - VERSI��N ENTERPRISE ---
+// --- NUEVO: GU¨ªA DE TRASLADO LEGAL (LOG¨ªSTICA Y DELIVERY) - VERSI¨®N ENTERPRISE ---
 export const printDeliveryGuidePDF = (deliveryData, saleData, tenantConfig, driverData) => {
     const doc = new jsPDF('p', 'mm', 'a5'); // Formato A5
     const pageWidth = doc.internal.pageSize.width;
     
     const colors = { primary: [30, 41, 59], accent: [79, 70, 229], text: [71, 85, 105], bgLight: [248, 250, 252], alert: [220, 38, 38], success: [22, 163, 74] };
 
-    // ?? DETERMINAR ESTATUS LOG��STICO
+    // ?? DETERMINAR ESTATUS LOG¨ªSTICO
     const logisticStatus = deliveryData.status || saleData.delivery_info?.status || 'PENDIENTE';
 
     // 1. CABECERA
@@ -2703,7 +2703,7 @@ export const printDeliveryGuidePDF = (deliveryData, saleData, tenantConfig, driv
     doc.text(`CI/RIF: ${safeClientId}`, 75, 45);
     doc.text(`Telefono: ${safeClientPhone}`, 75, 49);
 
-    // 4. DIRECCI��N
+    // 4. DIRECCI¨®N
     doc.setFillColor(...colors.bgLight);
     doc.setDrawColor(226, 232, 240);
     doc.roundedRect(10, 54, pageWidth - 20, 14, 2, 2, 'FD'); 
@@ -2713,7 +2713,7 @@ export const printDeliveryGuidePDF = (deliveryData, saleData, tenantConfig, driv
     doc.text("DIRECCION DE ENTREGA:", 13, 59);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(50, 50, 50);
-    const safeAddress = deliveryData.address || deliveryData.shipping_address || 'Retiro en Tienda / Direcci��n no especificada';
+    const safeAddress = deliveryData.address || deliveryData.shipping_address || 'Retiro en Tienda / Direcci¨®n no especificada';
     doc.text(doc.splitTextToSize(safeAddress, pageWidth - 26), 13, 64);
 
     // 5. MOTORIZADO
@@ -2780,7 +2780,7 @@ export const printDeliveryGuidePDF = (deliveryData, saleData, tenantConfig, driv
     if (logisticStatus === 'DEVUELTO' || logisticStatus === 'CANCELADO') {
         const isCancel = logisticStatus === 'CANCELADO';
         
-        // Colores limpios: Fondo suave, borde s��lido
+        // Colores limpios: Fondo suave, borde s¨®lido
         doc.setFillColor(isCancel ? 254 : 255, isCancel ? 226 : 251, isCancel ? 226 : 235); // bg-rose-100 / bg-amber-100
         doc.setDrawColor(isCancel ? 220 : 217, isCancel ? 38 : 119, isCancel ? 38 : 6); // border-rose-600 / border-amber-600
         doc.setLineWidth(0.5);
@@ -2806,7 +2806,7 @@ export const printDeliveryGuidePDF = (deliveryData, saleData, tenantConfig, driv
     doc.save(`Guia_Traslado_Ticket_${safeDocId}.pdf`);
 };
 
-// --- NUEVO: MANIFIESTO DIARIO DE DESPACHOS (CUADRE LOG��STICO) - UX PRO ---
+// --- NUEVO: MANIFIESTO DIARIO DE DESPACHOS (CUADRE LOG¨ªSTICO) - UX PRO ---
 export const printDailyManifestPDF = (deliveries, tenantConfig) => {
     const doc = new jsPDF('p', 'mm', 'a4');
     const pageWidth = doc.internal.pageSize.width;
@@ -2826,10 +2826,10 @@ export const printDailyManifestPDF = (deliveries, tenantConfig) => {
     doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(200, 200, 200);
-    // ?? Ajuste de Copy: Terminolog��a administrativa
+    // ?? Ajuste de Copy: Terminolog¨ªa administrativa
     doc.text("CONTROL INTERNO DE RUTAS Y RECAUDACION (SOPORTE ADMINISTRATIVO)", pageWidth / 2, 20, { align: 'center' });
 
-    // 2. DATOS DE EMISI��N Y EMPRESA
+    // 2. DATOS DE EMISI¨®N Y EMPRESA
     doc.setTextColor(10, 10, 10);
     doc.setFontSize(9);
     doc.setFont('helvetica', 'bold');
@@ -2841,7 +2841,7 @@ export const printDailyManifestPDF = (deliveries, tenantConfig) => {
     doc.text(`Fecha de Emision: ${new Date().toLocaleString('es-VE')}`, pageWidth - 14, 40, { align: 'right' });
     doc.text(`Total Ordenes Activas: ${deliveries.length}`, pageWidth - 14, 45, { align: 'right' });
 
-    // 3. PROCESAMIENTO DE DATOS (Agrupaci��n y C��lculos)
+    // 3. PROCESAMIENTO DE DATOS (Agrupaci¨®n y C¨¢lculos)
     let totalExpectedCash = 0;
 
     const sortedDeliveries = [...deliveries].sort((a, b) => {
@@ -2861,7 +2861,7 @@ export const printDailyManifestPDF = (deliveries, tenantConfig) => {
         const client = (order.customer_name || 'Consumidor Final').substring(0, 32);
         const status = (deliveryInfo.status || 'PENDIENTE').replace('_', ' ');
         
-        // ?? FIX UX: Ahora muestra el monto incluso si ya est�� pagado para control del administrador
+        // ?? FIX UX: Ahora muestra el monto incluso si ya est¨¢ pagado para control del administrador
         const paymentAction = isPendingPayment 
             ? `COBRAR: Ref ${amount.toFixed(2)}` 
             : `PRE-PAGADO (Ref ${amount.toFixed(2)})`;
@@ -2902,7 +2902,7 @@ export const printDailyManifestPDF = (deliveries, tenantConfig) => {
 
     let finalY = doc.lastAutoTable.finalY + 15;
 
-    // 5. RESUMEN DE RECAUDACI��N (C.O.D) - UX PRO
+    // 5. RESUMEN DE RECAUDACI¨®N (C.O.D) - UX PRO
     doc.setFillColor(...colors.bgLight);
     doc.setDrawColor(...colors.border);
     doc.roundedRect(14, finalY, 100, 24, 2, 2, 'FD');
@@ -2916,13 +2916,13 @@ export const printDailyManifestPDF = (deliveries, tenantConfig) => {
     doc.setTextColor(...colors.alert);
     doc.text(`Ref ${totalExpectedCash.toFixed(2)}`, 18, finalY + 16);
 
-    // ?? BLINDAJE LEGAL: Aclaratoria de conversi��n BCV
+    // ?? BLINDAJE LEGAL: Aclaratoria de conversi¨®n BCV
     doc.setFontSize(7);
     doc.setTextColor(150, 150, 150);
     doc.setFont('helvetica', 'normal');
     doc.text("* Monto base. Sujeto a conversion segun Tasa BCV oficial del dia.", 18, finalY + 21);
 
-    // 6. FIRMAS DE CIERRE Y AUDITOR��A
+    // 6. FIRMAS DE CIERRE Y AUDITOR¨ªA
     finalY += 50;
     doc.setDrawColor(200, 200, 200);
     doc.line(20, finalY, 80, finalY);
@@ -2943,7 +2943,7 @@ export const printDailyManifestPDF = (deliveries, tenantConfig) => {
 };
 
 // ============================================================================
-// ?? NUEVO: REPORTE GERENCIAL DE LOG��STICA Y DESPACHOS (PROVIDENCIA 0071)
+// ?? NUEVO: REPORTE GERENCIAL DE LOG¨ªSTICA Y DESPACHOS (PROVIDENCIA 0071)
 // ============================================================================
 export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, tenantConfig) => {
     const doc = new jsPDF('l', 'mm', 'a4'); 
@@ -2990,13 +2990,13 @@ export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, t
     doc.setFontSize(9);
     doc.text(`Desde: ${dateRange.start}  |  Hasta: ${dateRange.end}`, pageWidth - 14, 22, { align: 'right' });
 
-    // 3. PROCESAMIENTO MATEM��TICO (Desglose de Ingresos y Liquidaci��n)
+    // 3. PROCESAMIENTO MATEM¨¢TICO (Desglose de Ingresos y Liquidaci¨®n)
     let totalEntregados = 0, totalDevueltos = 0, totalCancelados = 0;
     let sumaTotalUSD = 0, sumaTotalVES = 0;
     let sumaDeliveryUSD = 0;   
     let sumaMercanciaUSD = 0;  
 
-    // ?? UX PRO: Objeto agrupador para la liquidaci��n de motorizados
+    // ?? UX PRO: Objeto agrupador para la liquidaci¨®n de motorizados
     const driverStats = {};
 
     const tableBody = filteredData.map(order => {
@@ -3006,7 +3006,7 @@ export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, t
         
         const safeSaleId = order.sale_id || order.id || 'S/N';
         
-        // ??? UX PRO: Estandarizaci��n de nomenclaturas pendientes
+        // ??? UX PRO: Estandarizaci¨®n de nomenclaturas pendientes
         let status = order.delivery_info?.status || 'ENTREGADO';
         if (status === 'PREPARANDO' || status === 'EN RUTA') {
             status = 'PENDIENTE';
@@ -3062,7 +3062,7 @@ export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, t
         columnStyles: {
             0: { cellWidth: 32 },
             1: { cellWidth: 18, fontStyle: 'bold' },
-            // ??? UX PRO: Ampliado a 28 para evitar salto de l��nea en "PENDIENTE"
+            // ??? UX PRO: Ampliado a 28 para evitar salto de l¨ªnea en "PENDIENTE"
             2: { cellWidth: 28, fontStyle: 'bold' }, 
             3: { cellWidth: 35 },
             // ??? UX PRO: Reducido a 39 para balancear el ancho
@@ -3115,7 +3115,7 @@ export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, t
     doc.setTextColor(...colors.success); 
     doc.text(`Ref ${sumaTotalUSD.toFixed(2)}`, pageWidth - 20, finalY + 24, { align: 'right' });
 
-    // ?? 6. NUEVA TABLA: ANEXO DE LIQUIDACI��N DE MOTORIZADOS
+    // ?? 6. NUEVA TABLA: ANEXO DE LIQUIDACI¨®N DE MOTORIZADOS
     const driverTableBody = Object.keys(driverStats).map(name => {
         const data = driverStats[name];
         return [
@@ -3142,7 +3142,7 @@ export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, t
         });
     }
 
-    // Paginaci��n y sello de tiempo
+    // Paginaci¨®n y sello de tiempo
     const pageCount = doc.internal.getNumberOfPages();
     for (let i = 1; i <= pageCount; i++) {
         doc.setPage(i);
@@ -3227,7 +3227,7 @@ export const printDirectoryReportPDF = (directoryData, filterType, tenantConfig)
         headStyles: { fillColor: colors.primary, textColor: 255, fontStyle: 'bold' },
         columnStyles: {
             0: { cellWidth: 15, fontStyle: 'bold' },
-            1: { cellWidth: 32, fontStyle: 'bold' }, // ?? Ajuste: De 25 a 32 para evitar el salto de l��nea en TRANSPORTE
+            1: { cellWidth: 32, fontStyle: 'bold' }, // ?? Ajuste: De 25 a 32 para evitar el salto de l¨ªnea en TRANSPORTE
             2: { cellWidth: 'auto' }, 
             3: { cellWidth: 30 },
             4: { cellWidth: 30 },
@@ -3271,7 +3271,7 @@ export const printDirectoryReportPDF = (directoryData, filterType, tenantConfig)
     doc.setFont('helvetica', 'bold');
     doc.text(`TOTAL REGISTROS: ${directoryData.length}`, pageWidth - 20, finalY + 14, { align: 'right' });
 
-    // Paginaci��n
+    // Paginaci¨®n
     const pageCount = doc.internal.getNumberOfPages();
     for (let i = 1; i <= pageCount; i++) {
         doc.setPage(i);
@@ -3285,13 +3285,13 @@ export const printDirectoryReportPDF = (directoryData, filterType, tenantConfig)
     doc.save(`Directorio_${filterType}_${new Date().getTime()}.pdf`);
 };
 
-// --- NUEVO: REPORTE ANAL��TICO DE VENTAS POR CATEGOR��A Y TODOS LOS PRODUCTOS (UX PRO) ---
+// --- NUEVO: REPORTE ANAL¨ªTICO DE VENTAS POR CATEGOR¨ªA Y TODOS LOS PRODUCTOS (UX PRO) ---
 export const printCategorySalesAnalyticsPDF = (analyticsData, reportDateRange, bcvRate, tenantBrand = null) => {
     if (!analyticsData || (!analyticsData.salesByCategory && !analyticsData.topProducts)) {
-        return Swal.fire('Sin datos', 'No hay informaci��n suficiente para generar el an��lisis completo.', 'warning');
+        return Swal.fire('Sin datos', 'No hay informaci¨®n suficiente para generar el an¨¢lisis completo.', 'warning');
     }
 
-    // ?? EXTRACCI��N BLINDADA CON SANITIZADOR
+    // ?? EXTRACCI¨®N BLINDADA CON SANITIZADOR
     const brandName = tenantBrand?.companyName || tenantBrand?.tradeName || tenantConfig?.companyName || 'BMS Digital';
     const safeName = sanitizePDF(brandName);
     const safeId = tenantBrand?.companyDocument || tenantBrand?.id_number || tenantConfig?.companyDocument || tenantConfig?.id_number || 'J-00000000-0';
@@ -3341,12 +3341,12 @@ export const printCategorySalesAnalyticsPDF = (analyticsData, reportDateRange, b
         styles: { lineColor: colors.border, lineWidth: 0.1 }
     };
 
-    // --- C��LCULOS DE TOTALES GENERALES ---
+    // --- C¨¢LCULOS DE TOTALES GENERALES ---
     const totalUSDGeneral = (analyticsData.salesByCategory || []).reduce((acc, c) => acc + parseFloat(c.total_usd || 0), 0);
     const totalVESGeneral = totalUSDGeneral * bcvRate;
     const totalUnidadesGeneral = (analyticsData.topProducts || []).reduce((acc, p) => acc + parseFloat(p.total_qty || 0), 0);
 
-    // --- TABLA 1: RENDIMIENTO POR CATEGOR��A (Bimonetario) ---
+    // --- TABLA 1: RENDIMIENTO POR CATEGOR¨ªA (Bimonetario) ---
     doc.setFontSize(11);
     doc.setTextColor(...colors.darkText);
     doc.setFont('helvetica', 'bold');
@@ -3358,7 +3358,7 @@ export const printCategorySalesAnalyticsPDF = (analyticsData, reportDateRange, b
         const totalVES = totalUSD * bcvRate;
         const percentage = totalUSDGeneral > 0 ? ((totalUSD / totalUSDGeneral) * 100).toFixed(1) : 0;
         
-        // ?? APLICANDO SANITIZADOR A LA CATEGOR��A
+        // ?? APLICANDO SANITIZADOR A LA CATEGOR¨ªA
         let catName = sanitizePDF(row.category || 'Sin Categoria');
         if (catName.toLowerCase().includes('categoria') || catName.toLowerCase().includes('categora')) {
             catName = 'Sin Categoria';
