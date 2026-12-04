@@ -693,7 +693,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
 
         doc.setFontSize(10);
         doc.setFont('helvetica', 'normal');
-        doc.text('CUMPLIMIENTO PROVIDENCIA ADMINISTRATIVA 0071', 14, 18);
+        doc.text('LIBRO AUXILIAR DE VENTAS ¡ª REGLAMENTO DE LA LEY DEL IVA', 14, 18);
 
         doc.setFontSize(9);
         // ??? Textos libres de acentos para jsPDF
@@ -880,7 +880,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
         const bottomY = doc.lastAutoTable.finalY + 10;
         doc.setFontSize(7);
         doc.setTextColor(150);
-        doc.text("Declaracion jurada sin tachaduras ni enmiendas. Expresado en moneda de curso legal segun Providencia 0071.", 14, bottomY);
+        doc.text("Registro sin tachaduras ni enmiendas. Expresado en moneda de curso legal (Bs.) conforme a la normativa tributaria vigente.", 14, bottomY);
 
         doc.setDrawColor(0);
         doc.line(200, bottomY, 300, bottomY); 
