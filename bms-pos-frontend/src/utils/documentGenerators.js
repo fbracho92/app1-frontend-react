@@ -791,7 +791,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
             },
             alternateRowStyles: { fillColor: colors.bg },
             columnStyles: {
-                0: { cellWidth: 15 },
+                0: { cellWidth: 22 },
                 1: { cellWidth: 20 },
                 2: { cellWidth: 50 }, // Ampliado para textos largos (Raz¨®n Social)
                 3: { halign: 'center' },
