@@ -906,7 +906,7 @@ export const AdvancedReportsView = memo(({
                                 <div className="bg-blue-600 text-white p-3 rounded-2xl text-2xl">📘</div>
                                 <div>
                                     <h4 className="font-bold text-lg text-slate-800">Libro de Ventas</h4>
-                                    <p className="text-xs text-slate-500">Providencia 0071</p>
+                                    <p className="text-xs text-slate-500">Registro Auxiliar (IVA / IGTF)</p>
                                 </div>
                             </div>
 
@@ -1017,7 +1017,7 @@ export const AdvancedReportsView = memo(({
             </div>
             <div>
                 <h3 className="text-lg font-black text-slate-800 tracking-tight leading-tight">Auditoría de Despachos</h3>
-                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">Control de Tránsito (Prov. 0071)</p>
+                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">Control de Tránsito y Rutas</p>
             </div>
         </div>
         <p className="text-[13px] text-slate-500 mb-6 flex-1 font-medium leading-relaxed">
