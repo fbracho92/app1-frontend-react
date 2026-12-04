@@ -1560,7 +1560,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         <div class="client-grid">
             <div class="client-row"><span class="label">RAZÓN SOCIAL:</span><span class="val">${clientName}</span></div>
             <div class="client-row"><span class="label">CI/RIF:</span><span class="val nums">${clientId}</span></div>
-            ${clientDir ? `<div class="client-row"><span class="label">DIR:</span><span class="val" style="font-size:${is58mm ? '8px' : '8px'}; white-space: normal; text-align: right;">${clientDir.substring(0, 40)}</span></div>` : ''}
+            ${clientDir ? `<div class="client-row"><span class="label">DIR:</span><span class="val" style="font-size:${is58mm ? '8px' : '8px'}; white-space: normal; text-align: right;">${clientDir.substring(0, 140)}</span></div>` : ''}
             <div class="divider"></div>
             <div class="client-row">
                 <span class="label">${isFiscal ? 'FACTURA NRO:' : 'DOCUMENTO NRO:'}</span><span class="val nums bold">${ticketNumber}</span>
