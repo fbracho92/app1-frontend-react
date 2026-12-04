@@ -1488,9 +1488,9 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         .warning-box { margin-top: 2px; font-size: ${is58mm ? '9px' : '10px'}; font-weight: 900; border: 2px solid #000; padding: 3px; text-align: center; }
         
         .client-grid { display: flex; flex-direction: column; margin-top: 5px; gap: 2px; width: 100%; }
-        .client-row { display: flex; width: 100%; justify-content: space-between; font-size: ${is58mm ? '8.5px' : '9px'}; }
-        .label { font-weight: 700; margin-right: 2px; white-space: nowrap; }
-        .val { flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .client-row { display: flex; width: 100%; justify-content: space-between; align-items: flex-start; gap: 4px; font-size: ${is58mm ? '8.5px' : '9px'}; }
+        .label { font-weight: 700; margin-right: 2px; white-space: nowrap; flex-shrink: 0; }
+        .val { flex: 1; text-align: right; white-space: normal; word-break: break-word; overflow-wrap: break-word; }
         
         /* Sistema de columnas blindado */
         .item-container { margin: 6px 0; width: 100%; }
