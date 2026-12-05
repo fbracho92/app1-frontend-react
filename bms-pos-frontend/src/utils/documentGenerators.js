@@ -405,7 +405,7 @@ export const printPhysicalCountReport = (inventoryFilteredData, products, userId
     });
 
     if (cleanData.length === 0) {
-        return Swal.fire('Atenci¨®n', 'No hay productos f¨ªsicos v¨¢lidos para contar (se excluyeron los servicios).', 'info');
+        return Swal.fire('Atención', 'No hay productos físicos válidos para contar (se excluyeron los servicios).', 'info');
     }
 
     // ?? 4. FASE MARCA BLANCA: Identidad corporativa del inquilino activo
@@ -896,7 +896,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
 
 // --- FUNCI¨®N INTELIGENTE PARA EXPORTAR EXCEL NATIVO (MARCA BLANCA / UX PRO / ANCHOS AMPLIOS) ---
 export const downloadCSV = (data, fileName, bcvRate) => {
-    if (!data || data.length === 0) return Swal.fire('Vac¨ªo', 'No hay datos para exportar', 'info');
+    if (!data || data.length === 0) return Swal.fire('Vacío', 'No hay datos para exportar', 'info');
 
     const first = data[0];
     const isInventory = first.hasOwnProperty('stock') && first.hasOwnProperty('name');
@@ -928,7 +928,7 @@ export const downloadCSV = (data, fileName, bcvRate) => {
         });
 
         if (processedData.length === 0) {
-            return Swal.fire('Atenci¨®n', 'No hay mercanc¨ªa f¨ªsica con stock para exportar.', 'info');
+            return Swal.fire('Atención', 'No hay mercancía física con stock para exportar.', 'info');
         }
 
         processedData.sort((a, b) => {
@@ -1828,7 +1828,7 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
 // --- FUNCI¨®N GENERAR REPORTE PDF (DISE?O MODERNO: MARCA BLANCA FULL PRO) ---
 export const exportReportToPDF = (analyticsData, reportDateRange, tenantBrand = null) => {
     if (!analyticsData || !analyticsData.salesOverTime) {
-        return Swal.fire('Sin datos', 'No hay informaci¨®n para generar el reporte.', 'warning');
+        return Swal.fire('Sin datos', 'No hay información para generar el reporte.', 'warning');
     }
 
     const doc = new jsPDF();
@@ -2456,7 +2456,7 @@ export const printInventoryReconciliationPDF = (countedData, allProducts, bcvRat
     });
 
     if (reconciliationRows.length === 0) {
-        return Swal.fire('Sin Datos', 'No hay registros v¨¢lidos para realizar la conciliaci¨®n.', 'info');
+        return Swal.fire('Sin Datos', 'No hay registros válidos para realizar la conciliación.', 'info');
     }
 
     // 2. ORDEN LEGAL VENEZOLANO: Categor¨ªa -> Nombre
@@ -2713,7 +2713,7 @@ export const printDeliveryGuidePDF = (deliveryData, saleData, tenantConfig, driv
     doc.text("DIRECCION DE ENTREGA:", 13, 59);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(50, 50, 50);
-    const safeAddress = deliveryData.address || deliveryData.shipping_address || 'Retiro en Tienda / Direcci¨®n no especificada';
+    const safeAddress = deliveryData.address || deliveryData.shipping_address || 'Retiro en Tienda / Direccion no especificada';
     doc.text(doc.splitTextToSize(safeAddress, pageWidth - 26), 13, 64);
 
     // 5. MOTORIZADO
@@ -3288,7 +3288,7 @@ export const printDirectoryReportPDF = (directoryData, filterType, tenantConfig)
 // --- NUEVO: REPORTE ANAL¨ªTICO DE VENTAS POR CATEGOR¨ªA Y TODOS LOS PRODUCTOS (UX PRO) ---
 export const printCategorySalesAnalyticsPDF = (analyticsData, reportDateRange, bcvRate, tenantBrand = null) => {
     if (!analyticsData || (!analyticsData.salesByCategory && !analyticsData.topProducts)) {
-        return Swal.fire('Sin datos', 'No hay informaci¨®n suficiente para generar el an¨¢lisis completo.', 'warning');
+        return Swal.fire('Sin datos', 'No hay información suficiente para generar el análisis completo.', 'warning');
     }
 
     // ?? EXTRACCI¨®N BLINDADA CON SANITIZADOR
