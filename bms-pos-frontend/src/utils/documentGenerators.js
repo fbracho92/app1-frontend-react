@@ -1421,7 +1421,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     const finalCompanyPhone = brand.companyPhone || '';
     
     // ExtracciÃ³n segura del mensaje al pie
-    const receiptSecondary = configFiscalBrand.receiptSecondaryMessage || brand.receiptSecondaryMessage || 'Recibí­ conforme mercancía y servicios.';
+    const receiptSecondary = configFiscalBrand.receiptSecondaryMessage || brand.receiptSecondaryMessage || 'Recibí conforme mercancía y servicios.';
     const receiptFooter = configFiscalBrand.receiptFooterMessage || brand.receiptFooterMessage || '*** GRACIAS POR SU COMPRA ***';
 
     // ðŸš€ FIX UX APLICADO: Extraemos los nÃºmeros exactos enviados desde el frontend (saleId ahora trae el correlativo)
@@ -1818,7 +1818,7 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
     doc.setTextColor(150, 150, 150);
     doc.setFont('helvetica', 'italic');
     doc.text(FISCAL_INFO.providencia, 14, pageHeight - 15);
-    doc.text(`Documento generado por Sistema ${companyName}`, pageWidth - 14, pageHeight - 15, { align: 'right' });
+    doc.text(`Documento generado por Sistema ${FISCAL_INFO.name}`, pageWidth - 14, pageHeight - 15, { align: 'right' });
 
     doc.save(`Cierre_Fiscal_${shift.id}.pdf`);
 };
