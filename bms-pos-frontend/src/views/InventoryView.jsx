@@ -13,7 +13,7 @@ const formatUSD = (amount) => {
 };
 
 // 🚀 Fila de inventario memoizada: Renderizado ultra-rápido y seguro
-const ProductRow = memo(({ p, onEdit, onMovement, onKardex }) => {
+const ProductRow = memo(({ p, displayId, onEdit, onMovement, onKardex }) => {
     // Validación de seguridad para evitar caídas si el stock es undefined
     const currentStock = Number(p?.stock || 0);
     const isLowStock = currentStock <= 5;
@@ -29,8 +29,11 @@ const ProductRow = memo(({ p, onEdit, onMovement, onKardex }) => {
 
             {/* DESKTOP VIEW */}
             <div className="hidden md:grid grid-cols-12 items-center gap-4">
-                <div className="col-span-1 font-black text-slate-300 text-xs group-hover:text-slate-400 transition-colors pl-1">
-                    #{p?.id || 'N/A'}
+                <div
+                    className="col-span-1 font-black text-slate-300 text-xs group-hover:text-slate-400 transition-colors pl-1"
+                    title={`Ref interna: #${p?.id || 'N/A'}`}
+                >
+                    #{displayId}
                 </div>
                 <div className="col-span-4 font-medium text-slate-800 flex items-center gap-3">
                     <div className={`transition-all duration-300 ${p?.status === 'INACTIVE' ? 'grayscale opacity-40' : 'group-hover:scale-105'}`}>
@@ -196,10 +199,11 @@ const InventoryView = memo(({
                             <p className="text-slate-400 text-xs font-medium mt-1">Ajusta los filtros de búsqueda o crea uno nuevo.</p>
                         </div>
                     ) : (
-                        currentInventory.map((p) => (
+                        currentInventory.map((p, index) => (
                             <ProductRow 
                                 key={p?.id || Math.random()} 
                                 p={p} 
+                                displayId={indexOfFirstInventory + index + 1}
                                 onEdit={(prod) => { 
                                     setProductForm({...prod, price_usd: Number(prod?.price_usd || 0)}); 
                                     setIsProductFormOpen(true); 
