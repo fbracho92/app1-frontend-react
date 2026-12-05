@@ -665,7 +665,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
         Swal.close();
 
         if (!sales || sales.length === 0) {
-            return Swal.fire('Vac¨ªo', 'No hay ventas fiscales en este rango', 'info');
+            return Swal.fire('Vacío', 'No hay ventas fiscales en este rango', 'info');
         }
 
         // ??? BLINDAJE: Sanitizaci¨®n estricta de la identidad del Contribuyente
