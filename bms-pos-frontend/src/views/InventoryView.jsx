@@ -157,7 +157,7 @@ const InventoryView = memo(({
                 {/* Fila 2: Buscador y Filtros */}
                 <div className="flex flex-col sm:flex-row w-full gap-3 items-center">
                     <Input 
-                        placeholder="Buscar producto o ID..." 
+                        placeholder="Buscar producto o código..." 
                         value={productSearchQuery} 
                         onChange={(e) => setProductSearchQuery(e.target.value)} 
                         className="w-full flex-1 !h-12 !rounded-xl shadow-sm focus:ring-2 focus:ring-slate-200 transition-shadow" 
@@ -180,7 +180,7 @@ const InventoryView = memo(({
             {/* TABLA PRINCIPAL CON DISEÑO NEUMORPHISM LIMPIO */}
             <div className="flex-1 bg-white/80 backdrop-blur-xl rounded-[2rem] shadow-sm border border-slate-200/60 overflow-hidden flex flex-col relative">
                 <div className="hidden md:grid grid-cols-12 bg-slate-50/80 p-4 text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-200/60 backdrop-blur-sm sticky top-0 z-10 shrink-0">
-                    <div className="col-span-1 pl-1">ID</div>
+                    <div className="col-span-1 pl-1">N°</div>
                     <div className="col-span-4">PRODUCTO</div>
                     <div className="col-span-2">CATEGORÍA</div>
                     <div className="col-span-2 text-right">PRECIO</div>
