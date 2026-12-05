@@ -1153,7 +1153,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
             itemsTicketHTML += `
             <div class="item-row">
                 <div class="col-qty">${qty}</div>
-                <div class="col-desc">SERV. FINANCIERO (COMISIÃ“N)${taxMark}</div>
+                <div class="col-desc">SERV. FINANCIERO (COMISIÓN)${taxMark}</div>
                 <div class="col-price">${formatBs(commissionBs)}</div>
             </div>
             <div class="item-row" style="color:#555;">
@@ -1165,7 +1165,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
             // HTML para Forma Libre (Tabla)
             itemsFormaLibreHTML += `
             <tr>
-                <td style="text-align: left;">SERV. FINANCIERO (COMISIÃ“N)${taxMark}</td>
+                <td style="text-align: left;">SERV. FINANCIERO (COMISIÓN)${taxMark}</td>
                 <td style="text-align: center;">${qty}</td>
                 <td style="text-align: right;">${formatBs(commissionBs / qty)}</td>
                 <td style="text-align: right;">${formatBs(commissionBs)}</td>
@@ -1269,12 +1269,12 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
 
     if (!isFiscal) {
         docTitle = 'ORDEN DE DESPACHO';
-        noFiscalWarning = '<div class="warning-box">DOCUMENTO NO VÃLIDO COMO FACTURA</div>';
+        noFiscalWarning = '<div class="warning-box">DOCUMENTO NO VÁLIDO COMO FACTURA</div>';
     }
     
     if (isCredit && !isFiscal) {
-        docTitle = 'CONTROL DE CRÃ‰DITO';
-        noFiscalWarning = '<div class="warning-box">DOCUMENTO NO VÃLIDO COMO FACTURA</div>';
+        docTitle = 'CONTROL DE CRÉDITO';
+        noFiscalWarning = '<div class="warning-box">DOCUMENTO NO VÁLIDO COMO FACTURA</div>';
     }
     
     if (isVoided) {
@@ -1369,13 +1369,13 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         <div><b>CI/RIF:</b> ${clientId}</div>
     </div>
     <div style="margin-bottom: 15px;">
-        <div><b>DirecciÃ³n:</b> ${clientDir || 'S/D'}</div>
+        <div><b>Dirección:</b> ${clientDir || 'S/D'}</div>
     </div>
 
     <table style="width: 100%; border-collapse: collapse; margin-bottom: 15px;">
         <thead>
             <tr style="border-bottom: 1px dashed #000;">
-                <th style="text-align: left; padding-bottom: 4px;">DescripciÃ³n</th>
+                <th style="text-align: left; padding-bottom: 4px;">Descripción</th>
                 <th style="text-align: center; padding-bottom: 4px;">Cantidad</th>
                 <th style="text-align: right; padding-bottom: 4px;">Precio Bs</th>
                 <th style="text-align: right; padding-bottom: 4px;">Total Bs</th>
@@ -1388,13 +1388,13 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
 
     <div style="display: flex; justify-content: space-between; border-top: 1px solid #000; padding-top: 10px;">
         <div style="width: 50%; font-size: 10px; line-height: 1.4;">
-            <p>SegÃºn el Art. 25 Ley del IVA y Art. 51<br/>Reglamento de la Ley del IVA.</p>
+            <p>Según el Art. 25 Ley del IVA y Art. 51<br/>Reglamento de la Ley del IVA.</p>
             <p style="margin-top: 10px;">
                 <b>Tasa B.C.V:</b> ${formatBs(rate)}<br/>
                 <b>Base IGTF Bs:</b> ${igtfUsd > 0 ? formatBs(totalGeneralRef * rate) : '0,00'} &nbsp;&nbsp; <b>IGTF ${(igtfRateAmount * 100).toFixed(0)}% Bs:</b> ${formatBs(igtfBs)}
             </p>
             <p><b>Cajero:</b> CAJA PRINCIPAL &nbsp;&nbsp;&nbsp; <b>Total a Pagar $:</b> ${totalGeneralRef.toFixed(2)}</p>
-            ${hasAdvanceGlobal ? '<p style="margin-top:5px; font-size:8px;">* AVANCE EFECTIVO: OperaciÃ³n no sujeta a venta.</p>' : ''}
+            ${hasAdvanceGlobal ? '<p style="margin-top:5px; font-size:8px;">* AVANCE EFECTIVO: Operación no sujeta a venta.</p>' : ''}
         </div>
         <div style="width: 45%; font-size: 11px;">
             <div style="display: flex; justify-content: space-between; margin-bottom:2px;"><span>Sub Total Bs:</span> <span>${formatBs(rawTotalBsExento + rawTotalBsBase)}</span></div>
@@ -1421,7 +1421,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     const finalCompanyPhone = brand.companyPhone || '';
     
     // ExtracciÃ³n segura del mensaje al pie
-    const receiptSecondary = configFiscalBrand.receiptSecondaryMessage || brand.receiptSecondaryMessage || 'RecibÃ­ conforme mercancÃ­a y servicios.';
+    const receiptSecondary = configFiscalBrand.receiptSecondaryMessage || brand.receiptSecondaryMessage || 'Recibí­ conforme mercancía y servicios.';
     const receiptFooter = configFiscalBrand.receiptFooterMessage || brand.receiptFooterMessage || '*** GRACIAS POR SU COMPRA ***';
 
     // ðŸš€ FIX UX APLICADO: Extraemos los nÃºmeros exactos enviados desde el frontend (saleId ahora trae el correlativo)
@@ -1558,7 +1558,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         </div>
 
         <div class="client-grid">
-            <div class="client-row"><span class="label">RAZÃ“N SOCIAL:</span><span class="val">${clientName}</span></div>
+            <div class="client-row"><span class="label">RAZÓN SOCIAL:</span><span class="val">${clientName}</span></div>
             <div class="client-row"><span class="label">CI/RIF:</span><span class="val nums">${clientId}</span></div>
             ${clientDir ? `<div class="client-row"><span class="label">DIR:</span><span class="val" style="font-size:${is58mm ? '8px' : '8px'}; white-space: normal; text-align: right;">${clientDir.substring(0, 140)}</span></div>` : ''}
             <div class="divider"></div>
@@ -1575,7 +1575,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         <div class="item-container">
             <div class="item-header">
                 <div class="col-qty">CANT</div>
-                <div class="col-desc">DESCRIPCIÃ“N</div>
+                <div class="col-desc">DESCRIPCIÓN</div>
                 <div class="col-price">TOTAL</div>
             </div>
             <div class="nums">
@@ -1620,17 +1620,17 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         </div>
 
         <div style="margin-top: 6px; border-top: 1px dashed #000; padding-top: 4px;">
-            <div class="bold" style="font-size: ${is58mm ? '9px' : '10px'};">MÃ‰TODO DE PAGO:</div>
+            <div class="bold" style="font-size: ${is58mm ? '9px' : '10px'};">MÉTODO DE PAGO:</div>
             <div style="font-size: ${is58mm ? '10px' : '11px'}; margin-top: 2px;" class="bold">
                 ${paymentMethod}
             </div>
         </div>
 
-        ${isCredit ? '<div class="text-center black warning-box">VENTA A CRÃ‰DITO - POR PAGAR</div>' : ''}
+        ${isCredit ? '<div class="text-center black warning-box">VENTA A CRÉDITO - POR PAGAR</div>' : ''}
 
         <div class="legal-box">
             ${receiptSecondary}
-            ${hasAdvanceGlobal ? '<br/><br/><strong>* AVANCE EFECTIVO:</strong> Declaro recibir a mi satisfacciÃ³n el monto detallado como "ENTREGA DE EFECTIVO", operaciÃ³n no sujeta a venta.' : ''}
+            ${hasAdvanceGlobal ? '<br/><br/><strong>* AVANCE EFECTIVO:</strong> Declaro recibir a mi satisfacción el monto detallado como "ENTREGA DE EFECTIVO", operación no sujeta a venta.' : ''}
         </div>
 
         <div class="text-center" style="font-size:${is58mm ? '9px' : '10px'}; margin-top:10px; font-weight: bold; padding-bottom: 20px;">
@@ -1703,7 +1703,7 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
     doc.setFontSize(11);
     doc.setTextColor(...colors.textDark);
     doc.setFont('helvetica', 'bold');
-    doc.text("1. CONCILIACIÃ“N DE EFECTIVO (GAVETA)", 14, y);
+    doc.text("1. CONCILIACION DE EFECTIVO (GAVETA)", 14, y);
 
     doc.setDrawColor(...colors.accent);
     doc.setLineWidth(0.5);
@@ -1754,7 +1754,7 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
     doc.setFontSize(11);
     doc.setTextColor(...colors.textDark);
     doc.setFont('helvetica', 'bold');
-    doc.text("2. DESGLOSE POR MÃ‰TODO DE PAGO", 14, y);
+    doc.text("2. DESGLOSE POR METODO DE PAGO", 14, y);
     doc.setDrawColor(...colors.accent);
     doc.line(14, y + 2, pageWidth - 14, y + 2);
     y += 12;
@@ -1762,7 +1762,7 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
     doc.setFillColor(...colors.bgRow);
     doc.rect(14, y - 6, pageWidth - 28, 10, 'F');
     doc.setFontSize(9);
-    doc.text("MÃ‰TODO", 18, y);
+    doc.text("METODO", 18, y);
     doc.text("ESPERADO (SISTEMA)", 90, y, { align: 'right' });
     doc.text("CONTADO (REAL)", 140, y, { align: 'right' });
     doc.text("DIFERENCIA", 190, y, { align: 'right' });
@@ -1810,7 +1810,7 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
     };
 
     drawTableRow("Efectivo (Gaveta)", esperadoVes, esperadoUsd, parseFloat(shift.real_cash_ves || 0), parseFloat(shift.real_cash_usd || 0));
-    drawTableRow("Pago MÃ³vil", parseFloat(shift.system_pago_movil || 0), 0, parseFloat(shift.real_pago_movil || 0), 0);
+    drawTableRow("Pago Movil", parseFloat(shift.system_pago_movil || 0), 0, parseFloat(shift.real_pago_movil || 0), 0);
     drawTableRow("Punto de Venta", parseFloat(shift.system_punto || 0), 0, parseFloat(shift.real_punto || 0), 0);
     drawTableRow("Zelle", 0, parseFloat(shift.system_zelle || 0), 0, parseFloat(shift.real_zelle || 0));
 
