@@ -1437,7 +1437,6 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap');
         
-        /* ðŸš¨ BLINDAJE CSS: DISEÃ‘O UX EN PANTALLA Y CORRECCIÃ“N DE CORTE EN PAPEL */
         * { box-sizing: border-box; margin: 0; padding: 0; }
         
         @page { 
@@ -1656,9 +1655,9 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
 
     // --- ðŸ¢ DATOS FISCALES DINÃMICOS ---
     const FISCAL_INFO = {
-        name: companyName,
-        rif: companyDoc,
-        address: companyAddress,
+        name: sanitizePDF(companyName),
+        rif: sanitizePDF(companyDoc),
+        address: sanitizePDF(companyAddress),
         providencia: "Providencia Administrativa SNAT/2024/00012"
     };
 
