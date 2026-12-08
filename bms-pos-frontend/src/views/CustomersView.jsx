@@ -64,7 +64,7 @@ const CustomersView = ({
                 <div className="flex justify-between items-start w-full gap-4">
                     <div className="flex-1">
                         <h2 className="text-2xl md:text-3xl font-black text-slate-800 tracking-tight leading-none">Directorio General</h2>
-                        <p className="text-[10px] md:text-[11px] text-slate-400 font-bold uppercase tracking-widest mt-1.5 md:mt-2 leading-tight">Gestión de Clientes y Proveedores</p>
+                        <p className="text-[10px] md:text-[11px] text-slate-400 font-bold uppercase tracking-widest mt-1.5 md:mt-2 leading-tight">Gestión de Clientes, Proveedores y Transporte</p>
                     </div>
                     {/* 🚀 BOTÓN ESTANDARIZADO: bg-slate-800 */}
                     <Button 
@@ -121,7 +121,7 @@ const CustomersView = ({
                 
                 {/* ENCABEZADO TABLA (SOLO PC) */}
                 <div className="hidden md:grid grid-cols-12 bg-slate-50/80 p-4 text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-200/60 sticky top-0 z-10 backdrop-blur-sm shrink-0">
-                    <div className="col-span-1 pl-1">ID</div>
+                    <div className="col-span-1 pl-1">N°</div>
                     <div className="col-span-4 pl-2">Contacto / Razón Social</div>
                     <div className="col-span-2">Cédula / RIF</div>
                     <div className="col-span-2">Teléfono</div>
@@ -140,9 +140,11 @@ const CustomersView = ({
                             <p className="text-slate-400 text-xs font-medium mt-1">Ajusta tu búsqueda o registra uno nuevo.</p>
                         </div>
                     ) : (
-                        currentCustomers.map((customer) => {
-                            // Definir si es proveedor para colores visuales
-                            const isProvider = (customer?.type || '').toUpperCase() === 'PROVEEDOR';
+                        currentCustomers.map((customer, index) => {
+                            const contactType = (customer?.type || 'CLIENTE').toUpperCase();
+                            const isProvider = contactType === 'PROVEEDOR';
+                            const isTransport = contactType === 'TRANSPORTE';
+                            const displayId = indexOfFirstCustomer + index + 1;
 
                             return (
                                 <motion.div
@@ -159,8 +161,11 @@ const CustomersView = ({
 
                                     {/* VISTA DESKTOP */}
                                     <div className="hidden md:grid grid-cols-12 items-center gap-2">
-                                        <div className="col-span-1 font-black text-slate-300 text-xs group-hover:text-slate-400 transition-colors pl-1">
-                                            #{customer?.id || 'N/A'}
+                                        <div
+                                            className="col-span-1 font-black text-slate-300 text-xs group-hover:text-slate-400 transition-colors pl-1"
+                                            title={`Ref interna: #${customer?.id || 'N/A'}`}
+                                        >
+                                            #{displayId}
                                         </div>
                                         <div className="col-span-4 flex items-center gap-2 pl-2 overflow-hidden">
                                             <div className="flex flex-col min-w-0">
@@ -169,9 +174,13 @@ const CustomersView = ({
                                                 </p>
                                                 {/* BADGE DE TIPO DE CONTACTO */}
                                                 <span className={`text-[9px] font-black px-1.5 py-0.5 rounded shadow-sm w-max mt-0.5 border ${
-                                                    isProvider ? 'bg-orange-50 text-orange-600 border-orange-100/50' : 'bg-blue-50 text-blue-600 border-blue-100/50'
+                                                    isProvider
+                                                        ? 'bg-orange-50 text-orange-600 border-orange-100/50'
+                                                        : isTransport
+                                                            ? 'bg-purple-50 text-purple-600 border-purple-100/50'
+                                                            : 'bg-blue-50 text-blue-600 border-blue-100/50'
                                                 }`}>
-                                                    {isProvider ? '🏢 PROVEEDOR' : '👤 CLIENTE'}
+                                                    {isProvider ? '🏢 PROVEEDOR' : isTransport ? '🛵 TRANSPORTE' : '👤 CLIENTE'}
                                                 </span>
                                             </div>
                                         </div>
@@ -219,10 +228,14 @@ const CustomersView = ({
                                                 <p className="font-black text-slate-800 text-sm leading-tight mb-1 truncate">{customer?.full_name || 'Sin Nombre'}</p>
                                                 <div className="flex items-center gap-2 mb-1">
                                                     <span className={`text-[8px] font-black px-1.5 py-0.5 rounded shadow-sm border ${
-                                                        isProvider ? 'bg-orange-50 text-orange-600 border-orange-100/50' : 'bg-blue-50 text-blue-600 border-blue-100/50'
-                                                    }`}>
-                                                        {isProvider ? 'PROVEEDOR' : 'CLIENTE'}
-                                                    </span>
+    isProvider
+        ? 'bg-orange-50 text-orange-600 border-orange-100/50'
+        : isTransport
+            ? 'bg-purple-50 text-purple-600 border-purple-100/50'
+            : 'bg-blue-50 text-blue-600 border-blue-100/50'
+}`}>
+    {isProvider ? 'PROVEEDOR' : isTransport ? 'TRANSPORTE' : 'CLIENTE'}
+</span>
                                                     <span className="text-[10px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.5 rounded shadow-sm shrink-0">{customer?.id_number || 'N/A'}</span>
                                                 </div>
                                             </div>
