@@ -31,7 +31,7 @@ const login = async (req, res) => {
             FROM users u
             JOIN roles r ON u.role_id = r.id
             LEFT JOIN empresas e ON u.empresa_id = e.id
-            WHERE u.username = $1 AND u.status = 'ACTIVO'
+            WHERE LOWER(u.username) = LOWER($1) AND u.status = 'ACTIVO'
             LIMIT 1
         `, [username]);
 
@@ -211,7 +211,7 @@ const resetPassword = async (req, res) => {
         const salt = await bcrypt.genSalt(10);
         const password_hash = await bcrypt.hash(newPassword, salt);
 
-        await pool.query('UPDATE users SET password_hash = $1 WHERE email = $2', [password_hash, email]);
+        await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [password_hash, user.id]);
         
         otpCache.delete(email);
 

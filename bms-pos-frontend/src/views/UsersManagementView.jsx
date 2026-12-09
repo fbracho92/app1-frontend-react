@@ -67,7 +67,7 @@ export const UsersManagementView = () => {
             username: user.username,
             password: '', 
             full_name: user.full_name,
-            email: user.email,
+            email: user.email || '',
             role_id: userRole ? userRole.id : (roles[0]?.id || '')
         });
         
@@ -116,6 +116,10 @@ export const UsersManagementView = () => {
             Swal.fire({ icon: 'error', title: 'Error', text: error.response?.data?.error || 'No se pudo cambiar el estado.' });
         }
     };
+
+    // Detecta si el rol elegido en el selector es ADMINISTRADOR
+    const selectedRoleObj = roles.find(r => String(r.id) === String(formUser.role_id));
+    const isAdminRole = selectedRoleObj?.name === 'ADMINISTRADOR';
 
     return (
         <div className="h-full flex flex-col bg-slate-50 overflow-y-auto lg:overflow-hidden fade-in p-4 sm:p-6 lg:p-8">
@@ -178,7 +182,7 @@ export const UsersManagementView = () => {
                                             required 
                                             placeholder="Ej: jperez" 
                                             value={formUser.username} 
-                                            onChange={e => setFormUser({...formUser, username: e.target.value.toLowerCase()})} 
+                                            onChange={e => setFormUser({...formUser, username: e.target.value.toLowerCase().replace(/\s+/g, '')})}
                                             className={`w-full mt-1.5 [&_input]:!text-sm ${editingUserId ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''}`}
                                             disabled={!!editingUserId} 
                                             title={editingUserId ? "El nombre de usuario no se puede modificar" : ""}
@@ -199,8 +203,22 @@ export const UsersManagementView = () => {
                                     </div>
                                 </div>
                                 <div>
-                                    <label className="text-[9px] sm:text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Correo Electrónico</label>
-                                    <Input required type="email" placeholder="juan@empresa.com" value={formUser.email} onChange={e => setFormUser({...formUser, email: e.target.value})} className="w-full mt-1.5 [&_input]:!text-sm" />
+                                    <label className="text-[9px] sm:text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">
+                                        Correo Electrónico {isAdminRole ? '(*)' : '(Opcional)'}
+                                    </label>
+                                    <Input
+                                        required={isAdminRole}
+                                        type="email"
+                                        placeholder={isAdminRole ? 'admin@empresa.com' : 'Opcional para cajeros...'}
+                                        value={formUser.email}
+                                        onChange={e => setFormUser({...formUser, email: e.target.value})}
+                                        className="w-full mt-1.5 [&_input]:!text-sm"
+                                    />
+                                    <p className="text-[10px] text-slate-400 font-medium mt-1 ml-1 leading-tight">
+                                        {isAdminRole
+                                            ? 'Obligatorio para recuperación de acceso y alertas.'
+                                            : 'Si no tiene correo, el Administrador puede cambiar su clave aquí.'}
+                                    </p>
                                 </div>
                                 <div>
                                     <label className="text-[9px] sm:text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Rol en el Sistema</label>
@@ -251,7 +269,9 @@ export const UsersManagementView = () => {
                                                         </div>
                                                         <div className="min-w-0">
                                                             <div className="font-bold text-slate-800 text-sm sm:text-base truncate">{u.full_name}</div>
-                                                            <div className="text-[10px] sm:text-xs text-slate-500 font-medium truncate">@{u.username} • {u.email}</div>
+                                                            <div className="text-[10px] sm:text-xs text-slate-500 font-medium truncate">
+                                                                @{u.username}{u.email ? ' • ' + u.email : ' • Acceso sin correo'}
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 </td>
