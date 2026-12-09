@@ -8,32 +8,67 @@ const getCustomers = async (empresaId) => {
     return (await pool.query('SELECT * FROM customers WHERE empresa_id = $1 ORDER BY full_name ASC', [empresaId])).rows;
 };
 
-// 2. UPSERT DE CLIENTE (Blindaje nativo contra duplicados y Multi-Inquilino)
+// 🛡️ HELPER MULTI-INQUILINO: Valida que la Cédula/RIF no exista en ninguna de las 3 tablas de la empresa
+const checkDuplicateDocument = async (client, empresaId, rawDoc, excludeTable = null, excludeId = null) => {
+    const cleanDoc = String(rawDoc || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!cleanDoc || cleanDoc === 'SI') return;
+
+    const checks = [
+        { table: 'customers', col: 'id_number', nameCol: 'full_name', label: 'CLIENTE' },
+        { table: 'providers', col: 'rif', nameCol: 'name', label: 'PROVEEDOR' },
+        { table: 'delivery_drivers', col: 'id_number', nameCol: 'name', label: 'TRANSPORTE' }
+    ];
+
+    for (const chk of checks) {
+        const params = [empresaId, cleanDoc];
+        let sql = `
+            SELECT id, ${chk.nameCol} AS nombre
+            FROM ${chk.table}
+            WHERE empresa_id = $1
+              AND REGEXP_REPLACE(UPPER(COALESCE(${chk.col}, '')), '[^A-Z0-9]', '', 'g') = $2
+        `;
+        if (excludeTable === chk.table && excludeId) {
+            sql += ` AND id <> $3`;
+            params.push(excludeId);
+        }
+        sql += ` LIMIT 1`;
+
+        const res = await client.query(sql, params);
+        if (res.rows.length > 0) {
+            const err = new Error(`El documento ${rawDoc} ya está registrado para ${res.rows[0].nombre} (${chk.label}).`);
+            err.status = 409;
+            err.statusCode = 409;
+            throw err;
+        }
+    }
+};
+
+// 2. CREAR / EDITAR CLIENTE (Blindaje estricto contra duplicados y arrastre de deudas)
 const upsertCustomer = async (data, empresaId) => {
     const { id, full_name, id_number, phone, institution, status } = data;
     const client = await pool.connect();
     try {
+        await checkDuplicateDocument(client, empresaId, id_number, 'customers', id || null);
+
         let result;
         if (id) {
-            // 🚨 SAAS: Se agrega AND empresa_id = $7 para evitar que modifiquen clientes de otra empresa
             result = await client.query(
-                'UPDATE customers SET full_name = $1, id_number = $2, phone = $3, institution = $4, status = $5 WHERE id = $6 AND empresa_id = $7 RETURNING *', 
+                'UPDATE customers SET full_name = $1, id_number = $2, phone = $3, institution = $4, status = $5 WHERE id = $6 AND empresa_id = $7 RETURNING *',
                 [full_name, id_number, phone, institution, status, id, empresaId]
             );
             if (result.rowCount === 0) throw new Error('Cliente no encontrado');
         } else {
-            // 🚨 SAAS: El ON CONFLICT ahora usa (empresa_id, id_number) según la nueva base de datos
-            result = await client.query(`
-                INSERT INTO customers (full_name, id_number, phone, institution, status, empresa_id) 
-                VALUES ($1, $2, $3, $4, $5, $6) 
-                ON CONFLICT (empresa_id, id_number) 
-                DO UPDATE SET full_name = $1, phone = $3, institution = $4, status = $5 
-                RETURNING *`, 
+            result = await client.query(
+                `INSERT INTO customers (full_name, id_number, phone, institution, status, empresa_id)
+                 VALUES ($1, $2, $3, $4, $5, $6)
+                 RETURNING *`,
                 [full_name, id_number, phone, institution, status || 'ACTIVO', empresaId]
             );
         }
         return result.rows[0];
-    } finally { client.release(); }
+    } finally {
+        client.release();
+    }
 };
 
 // 3. BÚSQUEDA RÁPIDA (Optimizado con Límite y Aprovechamiento de Índices)

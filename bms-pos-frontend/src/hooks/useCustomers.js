@@ -1,28 +1,30 @@
 import { useState, useEffect } from 'react';
 import Swal from 'sweetalert2';
-// ?? FIX ARQUITECTURA: Importamos los TRES servicios de la API
+// FIX ARQUITECTURA: Importamos los TRES servicios de la API
 import { CustomerService, ProviderService, DeliveryService } from '../api/services';
 import { capitalizeWords, validatePhone } from '../utils/formatters';
 
 export const useCustomers = (onDataUpdated, currentView) => {
-    // ESTADOS para el módulo de Directorio Unificado
+    // ESTADOS para el m贸dulo de Directorio Unificado
     const [allCustomers, setAllCustomers] = useState([]);
     const [filteredCustomers, setFilteredCustomers] = useState([]); 
     const [customerSearchQuery, setCustomerSearchQuery] = useState(''); 
     const [customerCurrentPage, setCustomerCurrentPage] = useState(1); 
 
     // ESTADOS para el formulario (Esqueleto Unificado)
-    // ?? FIX UX: Agregamos 'original_type' para blindar la edición
+    // FIX UX: Agregamos 'original_type' para blindar la edici贸n
     const [customerForm, setCustomerForm] = useState({ 
         id: null, full_name: '', id_number: '', phone: '', institution: '', status: 'ACTIVO', type: 'CLIENTE', original_type: null
     });
 
-    // --- 1. CARGAR Y UNIFICAR CONTACTOS (Patrón Adaptador Tri-Entidad) ---
+    const normalizeDoc = (doc) => String(doc || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+    // --- 1. CARGAR Y UNIFICAR CONTACTOS (Patr贸n Adaptador Tri-Entidad) ---
     const loadCustomers = async () => {
         try {
-            // ?? Paralelizamos las 3 peticiones para máximo rendimiento y carga instantánea
+            // Paralelizamos las 3 peticiones para m谩ximo rendimiento y carga instant谩nea
             const [resCust, resProv, resDeliv] = await Promise.all([
-                CustomerService.getAll().catch(() => ({ data: [] })), // Fallback seguro
+                CustomerService.getAll().catch(() => ({ data: [] })),
                 ProviderService.getAll().catch(() => ({ data: [] })),
                 DeliveryService.getAll().catch(() => ({ data: [] }))
             ]);
@@ -31,23 +33,23 @@ export const useCustomers = (onDataUpdated, currentView) => {
             const providersData = Array.isArray(resProv.data) ? resProv.data : [];
             const driversData = Array.isArray(resDeliv.data) ? resDeliv.data : [];
 
-            // ?? ADAPTADOR: Transformamos Proveedores para la UI
+            // ADAPTADOR: Transformamos Proveedores para la UI
             const mappedProviders = providersData.map(p => ({
                 id: p.id,
-                full_name: p.name,           
-                id_number: p.rif || '',      
+                full_name: p.name,
+                id_number: p.rif || '',
                 institution: p.address || '',
                 phone: p.phone || '',
                 status: p.status || 'ACTIVO',
-                type: 'PROVEEDOR'            
+                type: 'PROVEEDOR'
             }));
 
-            // ?? ADAPTADOR: Transformamos Transporte/Motorizados para la UI
+            // ADAPTADOR: Transformamos Transporte/Motorizados para la UI
             const mappedDrivers = driversData.map(d => ({
                 id: d.id,
                 full_name: d.name,
-                id_number: d.id_number || '',      // Cédula del motorizado
-                institution: d.vehicle_info || '', // Placa/Vehículo va en el campo de institución visualmente
+                id_number: d.id_number || '',      // C茅dula del motorizado
+                institution: d.vehicle_info || '', // Placa/Veh铆culo va en el campo de instituci贸n visualmente
                 phone: d.phone || '',
                 status: d.status || 'ACTIVO',
                 type: 'TRANSPORTE'                 // Etiqueta crucial de 3ra Entidad
@@ -59,14 +61,14 @@ export const useCustomers = (onDataUpdated, currentView) => {
                 type: 'CLIENTE'
             }));
 
-            // ?? FUSIóN MAESTRA: Unimos las 3 listas en el Directorio Global
+            // FUSI脫N MAESTRA: Unimos las 3 listas en el Directorio Global
             setAllCustomers([...mappedCustomers, ...mappedProviders, ...mappedDrivers]);
         } catch (error) {
             console.error("Error loading directory:", error);
         }
     };
 
-    // --- 2. CARGAS AUTOMáTICAS ---
+    // --- 2. CARGAS AUTOM脕TICAS ---
     useEffect(() => {
         loadCustomers();
     }, []);
@@ -77,7 +79,7 @@ export const useCustomers = (onDataUpdated, currentView) => {
         }
     }, [currentView]);
 
-    // Lógica de filtro global para la tabla
+    // L贸gica de filtro global para la tabla
     useEffect(() => {
         if (customerSearchQuery) {
             const lowerQuery = customerSearchQuery.toLowerCase();
@@ -90,10 +92,10 @@ export const useCustomers = (onDataUpdated, currentView) => {
         } else {
             setFilteredCustomers(allCustomers);
         }
-        setCustomerCurrentPage(1); // RESET DE PáGINA
+        setCustomerCurrentPage(1); // RESET DE P脕GINA
     }, [customerSearchQuery, allCustomers]);
 
-    // Función para cargar datos en el formulario de edición
+    // Funci贸n para cargar datos en el formulario de edici贸n
     const editCustomer = (customer) => {
         setCustomerForm({
             id: customer.id,
@@ -103,30 +105,30 @@ export const useCustomers = (onDataUpdated, currentView) => {
             institution: customer.institution || '',
             status: customer.status || 'ACTIVO',
             type: customer.type || 'CLIENTE',
-            original_type: customer.type || 'CLIENTE' // ?? GUARDAMOS EL TIPO ORIGINAL PARA EL BLINDAJE
+            original_type: customer.type || 'CLIENTE' // GUARDAMOS EL TIPO ORIGINAL PARA EL BLINDAJE
         });
         window.scrollTo(0, 0);
-    }
+    };
 
-    // --- FUNCIóN PARA AGREGAR SALDO INICIAL (ESTANDARIZADO CORPORATIVO) ---
+    // --- FUNCI脫N PARA AGREGAR SALDO INICIAL (ESTANDARIZADO CORPORATIVO) ---
     const addInitialBalance = async (customer) => {
-        // ?? BLOQUEO PROVEEDOR
+        // BLOQUEO PROVEEDOR
         if (customer.type === 'PROVEEDOR') {
             return Swal.fire({
                 icon: 'warning',
-                title: 'Acción No Permitida',
-                html: '<p class="text-sm text-slate-600">Las deudas a proveedores son <b>Cuentas por Pagar</b>.</p><br/><p class="text-xs text-slate-500">Para registrar un saldo inicial de proveedor, ve al módulo de <b>Recepción de Mercancía</b> y registra una compra con fecha antigua.</p>',
+                title: 'Acci贸n No Permitida',
+                html: '<p class="text-sm text-slate-600">Las deudas a proveedores son <b>Cuentas por Pagar</b>.</p><br/><p class="text-xs text-slate-500">Para registrar un saldo inicial de proveedor, ve al m贸dulo de <b>Recepci贸n de Mercanc铆a</b> y registra una compra con fecha antigua.</p>',
                 confirmButtonColor: '#1e293b',
                 customClass: { popup: 'rounded-[1.5rem] p-6' }
             });
         }
 
-        // ?? BLOQUEO TRANSPORTE
+        // BLOQUEO TRANSPORTE
         if (customer.type === 'TRANSPORTE') {
             return Swal.fire({
                 icon: 'warning',
-                title: 'Gesti\u00F3n de Personal',
-                html: '<p class="text-sm text-slate-600">El personal de transporte no maneja cuentas por cobrar comerciales.</p><br/><p class="text-xs text-slate-500">Los pagos y adelantos a motorizados se gestionan en los cierres de caja o en el m&oacute;dulo de n&oacute;mina.</p>',
+                title: 'Gesti贸n de Personal',
+                html: '<p class="text-sm text-slate-600">El personal de transporte no maneja cuentas por cobrar comerciales.</p><br/><p class="text-xs text-slate-500">Los pagos y adelantos a motorizados se gestionan en los cierres de caja o en el m贸dulo de n贸mina.</p>',
                 confirmButtonColor: '#1e293b',
                 customClass: { popup: 'rounded-[1.5rem] p-6' }
             });
@@ -158,10 +160,10 @@ export const useCustomers = (onDataUpdated, currentView) => {
                       </div>
 
                       <div>
-                          <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-1 block">Nota / Descripcion (Opcional)</label>
+                          <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-1 block">Nota / Descripci贸n (Opcional)</label>
                           <input id="swal-balance-desc" type="text" 
                             class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-4 focus:bg-white focus:ring-2 focus:ring-slate-200 focus:border-slate-400 outline-none transition-all text-slate-600 text-sm font-medium text-center" 
-                            placeholder="Ej: Deuda arrastrada del a&ntilde;o 2024">
+                            placeholder="Ej: Deuda arrastrada del a帽o 2024">
                       </div>
                   </div>
               </div>
@@ -181,7 +183,7 @@ export const useCustomers = (onDataUpdated, currentView) => {
                 const amount = document.getElementById('swal-balance-amount').value;
                 const desc = document.getElementById('swal-balance-desc').value;
                 if (!amount || parseFloat(amount) <= 0) {
-                    Swal.showValidationMessage('<span class="text-[10px] font-black uppercase tracking-widest text-rose-500 mt-2 block">&#9888; Ingrese un monto válido mayor a 0</span>');
+                    Swal.showValidationMessage('<span class="text-[10px] font-black uppercase tracking-widest text-rose-500 mt-2 block">&#9888; Ingrese un monto v谩lido mayor a 0</span>');
                     return false;
                 }
                 return { amount, desc };
@@ -204,7 +206,7 @@ export const useCustomers = (onDataUpdated, currentView) => {
 
                 Swal.fire({
                     icon: 'success',
-                    title: 'Operación Exitosa', 
+                    title: 'Operaci贸n Exitosa', 
                     text: 'La deuda ha sido integrada correctamente.',
                     confirmButtonColor: '#1e293b',
                     customClass: { popup: 'rounded-[1.5rem] p-6' }
@@ -221,32 +223,70 @@ export const useCustomers = (onDataUpdated, currentView) => {
         }
     };
 
-    // --- ?? ENRUTADOR DE GUARDADO BLINDADO 1000% ---
+    // --- ENRUTADOR DE GUARDADO BLINDADO (FORMATO + TRI-ENTIDAD) ---
     const saveCustomer = async (e) => {
         e.preventDefault();
 
-        if (!customerForm.full_name || !customerForm.id_number) {
-            return Swal.fire({ icon: 'warning', title: 'Datos Incompletos', text: 'El Nombre y Documento de Identidad (Cédula/RIF) son obligatorios.', confirmButtonColor: '#1e293b' });
+        const rawDoc = (customerForm.id_number || '').trim().toUpperCase();
+        const cleanDoc = normalizeDoc(rawDoc);
+
+        if (!customerForm.full_name?.trim() || !rawDoc) {
+            Swal.fire({ icon: 'warning', title: 'Datos Incompletos', text: 'El Nombre y Documento de Identidad (C茅dula/RIF) son obligatorios.', confirmButtonColor: '#1e293b' });
+            return false;
         }
 
-        // ?? BLINDAJE 1000%: Si está editando, bloqueamos el cambio cruzado de naturaleza de la empresa/persona
-        if (customerForm.id && customerForm.type !== customerForm.original_type) {
-            return Swal.fire({ 
-                icon: 'error', 
-                title: 'Acción Bloqueada', 
-                html: `<p class="text-sm">Por seguridad e integridad de los datos, <b>no puedes convertir un registro de ${customerForm.original_type} en ${customerForm.type}</b>.</p><br/><p class="text-xs text-slate-500">Si la persona o empresa cumple múltiples roles, debes crear un registro nuevo y separado.</p>`, 
+        // 1. Validar formato legal SENIAT (V, E, J, G, C, P + 6 a 8 d铆gitos + d铆gito verificador opcional)
+        const formatRegex = /^[VEJGCP]-\d{6,8}(-\d)?$/;
+        if (!formatRegex.test(rawDoc) || /^[VEJGCP]0+$/.test(cleanDoc)) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Documento Inv谩lido',
+                text: 'Ingresa una C茅dula o RIF v谩lido (Ej: V-12345678 o J-12345678-9).',
                 confirmButtonColor: '#1e293b',
                 customClass: { popup: 'rounded-[1.5rem] p-6' }
             });
+            return false;
+        }
+
+        // 2. Bloqueo de duplicados en Clientes, Proveedores y Transporte
+        const duplicate = allCustomers.find((c) => {
+            const sameRecord = customerForm.id &&
+                String(c.id) === String(customerForm.id) &&
+                (c.type || 'CLIENTE') === (customerForm.original_type || customerForm.type);
+            if (sameRecord) return false;
+            return normalizeDoc(c.id_number) === cleanDoc;
+        });
+
+        if (duplicate) {
+            Swal.fire({
+                icon: 'error',
+                title: 'Documento Duplicado',
+                html: `<p class="text-sm text-slate-600">El documento <b>${rawDoc}</b> ya pertenece a <b>${duplicate.full_name}</b> (${duplicate.type}).</p><br/><p class="text-xs text-slate-500">No se permiten registros con el mismo n煤mero de identificaci贸n.</p>`,
+                confirmButtonColor: '#1e293b',
+                customClass: { popup: 'rounded-[1.5rem] p-6' }
+            });
+            return false;
+        }
+
+        // 3. Blindaje: si est谩 editando, bloqueamos el cambio cruzado de naturaleza
+        if (customerForm.id && customerForm.type !== customerForm.original_type) {
+            Swal.fire({ 
+                icon: 'error', 
+                title: 'Acci贸n Bloqueada', 
+                html: `<p class="text-sm">Por seguridad e integridad de los datos, <b>no puedes convertir un registro de ${customerForm.original_type} en ${customerForm.type}</b>.</p><br/><p class="text-xs text-slate-500">Si la persona o empresa cumple m煤ltiples roles, debes crear un registro nuevo y separado.</p>`, 
+                confirmButtonColor: '#1e293b',
+                customClass: { popup: 'rounded-[1.5rem] p-6' }
+            });
+            return false;
         }
 
         try {
-            Swal.fire({ title: `Procesando...`, didOpen: () => Swal.showLoading(), customClass: { popup: 'rounded-[1.5rem] p-6' } });
+            Swal.fire({ title: 'Procesando...', didOpen: () => Swal.showLoading(), customClass: { popup: 'rounded-[1.5rem] p-6' } });
             
-            // ?? ENRUTADOR MAESTRO 3 VíAS
+            // ENRUTADOR MAESTRO 3 V脥AS
             if (customerForm.type === 'PROVEEDOR') {
                 const providerPayload = {
-                    rif: customerForm.id_number,
+                    rif: rawDoc,
                     name: customerForm.full_name,
                     phone: customerForm.phone,
                     address: customerForm.institution,
@@ -259,7 +299,7 @@ export const useCustomers = (onDataUpdated, currentView) => {
                 }
             } else if (customerForm.type === 'TRANSPORTE') {
                 const driverPayload = {
-                    id_number: customerForm.id_number,
+                    id_number: rawDoc,
                     name: customerForm.full_name,
                     phone: customerForm.phone,
                     vehicle_info: customerForm.institution,
@@ -272,12 +312,12 @@ export const useCustomers = (onDataUpdated, currentView) => {
                 }
             } else {
                 // CLIENTE NORMAL
-                await CustomerService.save(customerForm);
+                await CustomerService.save({ ...customerForm, id_number: rawDoc });
             }
 
             Swal.fire({
                 icon: 'success',
-                title: '\u00C9xito',
+                title: '脡xito',
                 text: `Registro de ${customerForm.type.toLowerCase()} procesado correctamente.`,
                 confirmButtonColor: '#1e293b',
                 customClass: { popup: 'rounded-[1.5rem] p-6' }
@@ -285,6 +325,7 @@ export const useCustomers = (onDataUpdated, currentView) => {
 
             setCustomerForm({ id: null, full_name: '', id_number: '', phone: '', institution: '', status: 'ACTIVO', type: 'CLIENTE', original_type: null });
             loadCustomers();
+            return true;
         } catch (error) {
             const message = error.response?.data?.error || error.response?.data?.message || error.message;
             const status = error.response?.status;
@@ -294,10 +335,11 @@ export const useCustomers = (onDataUpdated, currentView) => {
             } else {
                 Swal.fire({ icon: 'error', title: 'Error', text: `Fallo al procesar registro: ${message}`, confirmButtonColor: '#1e293b', customClass: { popup: 'rounded-[1.5rem] p-6' } });
             }
+            return false;
         }
-    }
+    };
 
-    // Función para manejar los cambios en el formulario con formateo en vivo
+    // Funci贸n para manejar los cambios en el formulario con formateo en vivo
     const handleCustomerFormChange = (e) => {
         const { name, value } = e.target;
         let newValue = value;
@@ -305,12 +347,11 @@ export const useCustomers = (onDataUpdated, currentView) => {
         if (name === 'full_name' || name === 'institution') {
             newValue = capitalizeWords(value);
         } else if (name === 'id_number') {
-            // ?? SMART MASK: Formato inteligente SENIAT (J, V, E, G, C, P)
+            // SMART MASK: Formato inteligente SENIAT (J, V, E, G, C, P)
             let val = value.toUpperCase();
             
-            // 1. Auto-prefijo inteligente según el tipo de registro seleccionado
+            // 1. Auto-prefijo inteligente seg煤n el tipo de registro seleccionado
             if (/^[0-9]/.test(val)) {
-                // Si es Proveedor asume Jurídico (J). Para Clientes y Transporte asume Venezolano (V).
                 const defaultPrefix = customerForm.type === 'PROVEEDOR' ? 'J' : 'V';
                 val = defaultPrefix + val;
             }

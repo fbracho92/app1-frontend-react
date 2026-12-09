@@ -4,6 +4,7 @@ import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 
 const CustomersView = ({
+	allCustomers = [],
     customerSearchQuery,
     setCustomerSearchQuery,
     customerForm,
@@ -25,6 +26,35 @@ const CustomersView = ({
     
     // --- 🛡️ FILTRO AVANZADO (Tipos de Contacto) ---
     const safeFilteredCustomers = Array.isArray(filteredCustomers) ? filteredCustomers : [];
+	
+	// --- 🛡️ VALIDACIÓN EN TIEMPO REAL UX PRO ---
+    const normalizeDoc = (doc) => String(doc || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+    const { isDocFormatValid, duplicateContact } = useMemo(() => {
+        const rawDoc = (customerForm?.id_number || '').trim().toUpperCase();
+        const cleanDoc = normalizeDoc(rawDoc);
+
+        if (!rawDoc) return { isDocFormatValid: true, duplicateContact: null };
+
+        const formatRegex = /^[VEJGCP]-\d{6,8}(-\d)?$/;
+        const validFormat = formatRegex.test(rawDoc) && !/^[VEJGCP]0+$/.test(cleanDoc);
+
+        const sourceList = allCustomers.length > 0 ? allCustomers : safeFilteredCustomers;
+        const foundDuplicate = sourceList.find((c) => {
+            const sameRecord = customerForm?.id &&
+                String(c.id) === String(customerForm.id) &&
+                (c.type || 'CLIENTE') === (customerForm.original_type || customerForm.type);
+            if (sameRecord) return false;
+            return normalizeDoc(c?.id_number) === cleanDoc;
+        });
+
+        return {
+            isDocFormatValid: validFormat,
+            duplicateContact: foundDuplicate || null
+        };
+    }, [customerForm?.id_number, customerForm?.id, customerForm?.type, customerForm?.original_type, allCustomers, safeFilteredCustomers]);
+
+    const hasDocError = Boolean(duplicateContact) || !isDocFormatValid;
     
     const processedContacts = useMemo(() => {
         if (contactFilter === 'ALL') return safeFilteredCustomers;
@@ -149,7 +179,7 @@ const CustomersView = ({
                             return (
                                 <motion.div
                                     variants={itemVariants}
-                                    key={customer?.id || Math.random()}
+                                    key={contactType + '-' + (customer?.id || index)}
                                     onClick={() => {
                                         editCustomer(customer);
                                         setIsCustomerFormOpen(true);
@@ -313,7 +343,15 @@ const CustomersView = ({
                             </div>
 
                             <div className="p-5 md:p-6 max-h-[70vh] overflow-y-auto custom-scrollbar">
-                                <form onSubmit={(e) => saveCustomer(e).then(() => setIsCustomerFormOpen(false))}>
+                                <form
+                                    onSubmit={(e) => {
+                                        e.preventDefault();
+                                        if (hasDocError) return;
+                                        saveCustomer(e).then((ok) => {
+                                            if (ok) setIsCustomerFormOpen(false);
+                                        });
+                                    }}
+                                >
                                     <div className="space-y-4 md:space-y-5">
                                         
                                         {/* 🚀 SELECTOR DE TIPO TRI-ENTIDAD (CON CANDADO UX) */}
@@ -373,6 +411,30 @@ const CustomersView = ({
                                                 className="!rounded-xl border-slate-200 focus:!ring-slate-300 shadow-sm"
                                             />
                                         </div>
+										
+										{duplicateContact && (
+                                            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                                                <span className="text-base leading-none mt-0.5">⛔</span>
+                                                <div className="leading-snug">
+                                                    <p className="font-black uppercase tracking-wide text-[10px]">Documento ya registrado</p>
+                                                    <p className="font-medium mt-0.5">
+                                                        Pertenece a <b>{duplicateContact.full_name}</b> ({(duplicateContact.type || 'CLIENTE').toUpperCase()}). No se permiten duplicados.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {!duplicateContact && !isDocFormatValid && (
+                                            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 text-xs">
+                                                <span className="text-base leading-none mt-0.5">⚠️</span>
+                                                <div className="leading-snug">
+                                                    <p className="font-black uppercase tracking-wide text-[10px]">Formato de Cédula / RIF inválido</p>
+                                                    <p className="font-medium mt-0.5">
+                                                        Usa el prefijo legal seguido de 6 a 8 dígitos (Ej: <b>V-12345678</b> o <b>J-12345678-9</b>).
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        )}
 
                                         {/* ZONA LEGAL / INFO DE VEHÍCULO */}
                                         <div className="bg-slate-50/80 p-4 rounded-xl md:rounded-2xl border border-slate-200/60 shadow-sm">
@@ -423,7 +485,15 @@ const CustomersView = ({
                                     </div>
 
                                     <div className="mt-6 md:mt-8 pt-4 border-t border-slate-100">
-                                        <Button type="submit" className="w-full !bg-slate-800 hover:!bg-slate-900 !text-white !py-4 !rounded-xl text-sm md:text-base font-black tracking-widest !shadow-sm hover:!shadow-md active:scale-95 transition-all outline-none border-0">
+                                        <Button
+                                            type="submit"
+                                            disabled={hasDocError}
+                                            className={`w-full !py-4 !rounded-xl text-sm md:text-base font-black tracking-widest transition-all outline-none border-0 ${
+                                                hasDocError
+                                                    ? '!bg-slate-200 !text-slate-400 cursor-not-allowed shadow-none'
+                                                    : '!bg-slate-800 hover:!bg-slate-900 !text-white !shadow-sm hover:!shadow-md active:scale-95'
+                                            }`}
+                                        >
                                             {customerForm.id ? '💾 GUARDAR CAMBIOS' : '🚀 REGISTRAR CONTACTO'}
                                         </Button>
                                     </div>

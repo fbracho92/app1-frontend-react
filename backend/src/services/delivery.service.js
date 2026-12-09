@@ -12,31 +12,65 @@ const getDrivers = async (empresaId) => {
     return res.rows;
 };
 
-// 🚀 NUEVA FUNCIÓN: Crear Motorizado / Transporte
-// 🚨 SAAS: Inyectamos empresaId
+const checkDuplicateDocument = async (empresaId, rawDoc, excludeId = null) => {
+    const cleanDoc = String(rawDoc || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!cleanDoc || cleanDoc === 'SI') return;
+
+    const checks = [
+        { table: 'customers', col: 'id_number', nameCol: 'full_name', label: 'CLIENTE' },
+        { table: 'providers', col: 'rif', nameCol: 'name', label: 'PROVEEDOR' },
+        { table: 'delivery_drivers', col: 'id_number', nameCol: 'name', label: 'TRANSPORTE' }
+    ];
+
+    for (const chk of checks) {
+        const params = [empresaId, cleanDoc];
+        let sql = `
+            SELECT id, ${chk.nameCol} AS nombre
+            FROM ${chk.table}
+            WHERE empresa_id = $1
+              AND REGEXP_REPLACE(UPPER(COALESCE(${chk.col}, '')), '[^A-Z0-9]', '', 'g') = $2
+        `;
+        if (chk.table === 'delivery_drivers' && excludeId) {
+            sql += ` AND id <> $3`;
+            params.push(excludeId);
+        }
+        sql += ` LIMIT 1`;
+
+        const res = await pool.query(sql, params);
+        if (res.rows.length > 0) {
+            const err = new Error(`El documento ${rawDoc} ya está registrado para ${res.rows[0].nombre} (${chk.label}).`);
+            err.status = 409;
+            err.statusCode = 409;
+            throw err;
+        }
+    }
+};
+
+// 🚀 Crear Motorizado / Transporte (Con blindaje anti-duplicados)
 const createDriver = async (data, empresaId) => {
     const { id_number, name, phone, vehicle_info, status } = data;
+    await checkDuplicateDocument(empresaId, id_number, null);
+
     const res = await pool.query(
-        `INSERT INTO delivery_drivers (id_number, name, phone, vehicle_info, status, empresa_id) 
+        `INSERT INTO delivery_drivers (id_number, name, phone, vehicle_info, status, empresa_id)
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-        // 🛡️ BLINDAJE: Si un dato viene vacío (ej. placa), se guarda como null en lugar de fallar
         [id_number || null, name, phone || null, vehicle_info || null, status || 'ACTIVO', empresaId]
     );
     return res.rows[0];
 };
 
-// 🚀 NUEVA FUNCIÓN: Actualizar Motorizado / Transporte
-// 🚨 SAAS: Validamos propiedad con empresaId
+// 🚀 Actualizar Motorizado / Transporte (Con blindaje anti-duplicados)
 const updateDriver = async (id, data, empresaId) => {
     const { id_number, name, phone, vehicle_info, status } = data;
+    await checkDuplicateDocument(empresaId, id_number, id);
+
     const res = await pool.query(
-        `UPDATE delivery_drivers 
-         SET id_number = $1, name = $2, phone = $3, vehicle_info = $4, status = $5 
+        `UPDATE delivery_drivers
+         SET id_number = $1, name = $2, phone = $3, vehicle_info = $4, status = $5
          WHERE id = $6 AND empresa_id = $7 RETURNING *`,
         [id_number || null, name, phone || null, vehicle_info || null, status || 'ACTIVO', id, empresaId]
     );
-    
-    // 🛡️ BLINDAJE: Evita bloqueos si se envía un ID que no existe
+
     if (res.rowCount === 0) throw new Error('Transportista no encontrado en la base de datos o sin permisos.');
     return res.rows[0];
 };

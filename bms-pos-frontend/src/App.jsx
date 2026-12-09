@@ -463,11 +463,6 @@ useEffect(() => {
     return () => clearInterval(intervalId);
 }, [user]);
 
-    useEffect(() => {
-        if (view === 'CUSTOMERS') {
-            loadCustomers();
-        }
-    }, [view]);
 
     useEffect(() => {
         let results = products.filter(p => p.status === 'ACTIVE' && !p.is_raw_material);
@@ -1435,6 +1430,7 @@ useEffect(() => {
                 ) : view === 'CUSTOMERS' ? (
                     /* COMPONENTE EXTRAÍDO (VISTA DE CLIENTES) */
                     <CustomersView 
+					    allCustomers={allCustomers}
                         customerSearchQuery={customerSearchQuery}
                         setCustomerSearchQuery={setCustomerSearchQuery}
                         customerForm={customerForm}
