@@ -41,6 +41,15 @@ const login = async (req, res) => {
         }
 
         const user = result.rows[0];
+
+        // 🚨 BLINDAJE SAAS: Inyectamos req.user ANTES de llamar a auditLog para que cada login quede en SU empresa
+        const empresaIdSeguro = user.empresa_id || 1;
+        req.user = {
+            id: user.id,
+            username: user.username,
+            empresa_id: empresaIdSeguro
+        };
+
         let isMatch = false;
 
         if (user.password_hash === 'hash_provisional_admin123') {
@@ -53,9 +62,6 @@ const login = async (req, res) => {
             await auditLog(user.id, user.full_name, 'LOGIN_FALLIDO', 'SEGURIDAD', 'Intento de acceso con clave errónea', null, null, req);
             return res.status(401).json({ error: 'Credenciales inválidas.' });
         }
-
-        // 🚨 INYECCIÓN MULTI-EMPRESA 100% SEGURA
-        const empresaIdSeguro = user.empresa_id || 1;
 
         // Firma criptográfica del token
         const token = jwt.sign(
@@ -88,16 +94,15 @@ const login = async (req, res) => {
                 role: user.role_name,
                 permissions: user.permissions,
                 empresa_id: empresaIdSeguro,
-                
                 identity: {
-    companyName: user.empresa_nombre || 'BMS Digital',
-    tradeName: user.nombre_fantasia || user.empresa_nombre || 'BMS Digital', 
-    companyDocument: user.empresa_rif || 'J-00000000-0',
-    companyPhone: user.empresa_telefono || '+58 000-0000000',
-    companyAddress: user.empresa_direccion || 'Plataforma Cloud Segura',
-    logoUrl: user.empresa_logo || null,
-    configFiscal: configFiscal
-}
+                    companyName: user.empresa_nombre || 'BMS Digital',
+                    tradeName: user.nombre_fantasia || user.empresa_nombre || 'BMS Digital',
+                    companyDocument: user.empresa_rif || 'J-00000000-0',
+                    companyPhone: user.empresa_telefono || '+58 000-0000000',
+                    companyAddress: user.empresa_direccion || 'Plataforma Cloud Segura',
+                    logoUrl: user.empresa_logo || null,
+                    configFiscal: configFiscal
+                }
             }
         });
 
@@ -113,7 +118,8 @@ const forgotPassword = async (req, res) => {
     try {
         if (!email) return res.status(400).json({ error: 'Correo inválido.' });
 
-        const userCheck = await pool.query('SELECT id, username, full_name FROM users WHERE email = $1 AND status = \'ACTIVO\' LIMIT 1', [email]);
+        // 🚨 BLINDAJE SAAS: Traemos empresa_id para aislar la auditoría
+        const userCheck = await pool.query('SELECT id, username, full_name, empresa_id FROM users WHERE email = $1 AND status = \'ACTIVO\' LIMIT 1', [email]);
         
         // 🛡️ Mitigación de Enumeración: Siempre respondemos con éxito aunque el correo no exista
         if (userCheck.rows.length === 0) {
@@ -131,8 +137,8 @@ const forgotPassword = async (req, res) => {
         });
 
         await pool.query(
-            'INSERT INTO audit_logs (user_id, user_name, action, module, details) VALUES ($1, $2, $3, $4, $5)',
-            [user.id, user.full_name, 'SOLICITUD_RECUPERACION', 'SEGURIDAD', `Código de seguridad generado para restablecer clave.`]
+            'INSERT INTO audit_logs (user_id, user_name, action, module, details, empresa_id) VALUES ($1, $2, $3, $4, $5, $6)',
+            [user.id, user.full_name, 'SOLICITUD_RECUPERACION', 'SEGURIDAD', 'Código de seguridad generado para restablecer clave.', user.empresa_id || 1]
         );
 
         const transporter = nodemailer.createTransport({
@@ -204,7 +210,8 @@ const resetPassword = async (req, res) => {
             return res.status(400).json({ error: 'El código ingresado es incorrecto.' });
         }
 
-        const userRes = await pool.query('SELECT id, full_name FROM users WHERE email = $1 LIMIT 1', [email]);
+        // 🚨 BLINDAJE SAAS: Traemos empresa_id para aislar la auditoría
+        const userRes = await pool.query('SELECT id, full_name, empresa_id FROM users WHERE email = $1 LIMIT 1', [email]);
         if (userRes.rows.length === 0) return res.status(404).json({ error: 'Usuario no encontrado.' });
         
         const user = userRes.rows[0];
@@ -216,8 +223,8 @@ const resetPassword = async (req, res) => {
         otpCache.delete(email);
 
         await pool.query(
-            'INSERT INTO audit_logs (user_id, user_name, action, module, details) VALUES ($1, $2, $3, $4, $5)',
-            [user.id, user.full_name, 'CAMBIO_CLAVE_RECUPERACION', 'SEGURIDAD', `Contraseña restablecida con código OTP.`]
+            'INSERT INTO audit_logs (user_id, user_name, action, module, details, empresa_id) VALUES ($1, $2, $3, $4, $5, $6)',
+            [user.id, user.full_name, 'CAMBIO_CLAVE_RECUPERACION', 'SEGURIDAD', 'Contraseña restablecida con código OTP.', user.empresa_id || 1]
         );
 
         res.json({ success: true, message: 'Contraseña actualizada con éxito.' });

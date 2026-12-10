@@ -24,71 +24,97 @@ const getSequences = async (req, res) => {
     }
 };
 
-// 🛡️ BLINDADO: Maneja Edición de Secuencias por Serie (Prefijo)
+// 🛡️ BLINDADO SENIAT (Prov. 0071): Edición de Secuencias por ID con bloqueo anti-retroceso
 const updateSequence = async (req, res) => {
-    const { document_type, prefix, current_number, is_locked, modified_by, admin_user_id } = req.body;
-    
-    if (!document_type || !prefix) {
-        return res.status(400).json({ error: 'Parámetros insuficientes. Falta el tipo de documento o el prefijo de la serie.' });
+    const { id, document_type, prefix, current_number, is_locked, modified_by, admin_user_id } = req.body;
+
+    if (!id && (!document_type || !prefix)) {
+        return res.status(400).json({ error: 'Parámetros insuficientes para identificar el correlativo.' });
     }
 
     const client = await pool.connect();
 
     try {
         await client.query('BEGIN');
-        
-        // 🚨 SAAS: Extraemos la empresa logueada
-        const empresaId = req.user.empresa_id;
 
-        // 🚀 FASE 3: Buscamos y actualizamos por (document_type, prefix, empresa_id)
+        const empresaId = req.user.empresa_id; // 🚨 SAAS
+
+        // 1. Buscar secuencia actual validando pertenencia a la empresa
+        const existingRes = id
+            ? await client.query('SELECT * FROM document_sequences WHERE id = $1 AND empresa_id = $2 LIMIT 1', [id, empresaId])
+            : await client.query('SELECT * FROM document_sequences WHERE document_type = $1 AND prefix = $2 AND empresa_id = $3 LIMIT 1', [document_type, prefix, empresaId]);
+
+        if (existingRes.rows.length === 0) {
+            throw new Error('La secuencia solicitada no existe para esta empresa.');
+        }
+
+        const existing = existingRes.rows[0];
+        const cleanPrefix = prefix !== undefined ? sanitizeText(prefix).toUpperCase() : existing.prefix;
+        const parsedNumber = current_number !== undefined && current_number !== null && current_number !== ''
+            ? parseInt(current_number, 10)
+            : null;
+
+        if (parsedNumber !== null && (isNaN(parsedNumber) || parsedNumber < 0)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'El número de correlativo debe ser un entero válido mayor o igual a 0.' });
+        }
+
+        // 🛡️ PROV. 0071: Prohibido retroceder un correlativo ya emitido
+        if (parsedNumber !== null && parsedNumber < parseInt(existing.current_number || 0, 10)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({
+                error: `Normativa SENIAT (Prov. 0071): No puedes retroceder el correlativo por debajo del último número registrado (${existing.current_number}).`
+            });
+        }
+
         const result = await client.query(`
-            UPDATE document_sequences 
-            SET 
-                current_number = COALESCE($1, current_number),
-                is_locked = COALESCE($2, is_locked),
-                last_modified_by = COALESCE($3, last_modified_by),
+            UPDATE document_sequences
+            SET
+                prefix = COALESCE($1, prefix),
+                current_number = COALESCE($2, current_number),
+                is_locked = COALESCE($3, is_locked),
+                last_modified_by = COALESCE($4, last_modified_by),
                 updated_at = CURRENT_TIMESTAMP
-            WHERE document_type = $4 AND prefix = $5 AND empresa_id = $6
+            WHERE id = $5 AND empresa_id = $6
             RETURNING *
         `, [
-            current_number !== undefined && current_number !== null ? parseInt(current_number, 10) : null, 
+            cleanPrefix,
+            parsedNumber,
             is_locked !== undefined && is_locked !== null ? is_locked : null,
-            modified_by || 'Admin Principal', 
-            document_type,
-            prefix,
+            modified_by || 'Admin Principal',
+            existing.id,
             empresaId
         ]);
 
-        if (result.rows.length === 0) {
-            throw new Error('La secuencia solicitada no existe para esta empresa y serie.');
-        }
-
-        // 🧾 Trazabilidad Fiscal Inalterable
+        // 🧾 Trazabilidad Fiscal Inalterable (Antes y Después)
         await client.query(`
             INSERT INTO audit_logs (user_id, user_name, action, module, details, new_values, created_at, empresa_id)
             VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7)
         `, [
-            admin_user_id || 1, 
-            modified_by || 'SISTEMA',
+            admin_user_id || req.user.id || 1,
+            modified_by || req.user.username || 'SISTEMA',
             'UPDATE_SEQUENCE',
             'ADMINISTRACION',
-            `Modificación de secuencia ${document_type} (Serie ${prefix})`,
-            JSON.stringify(result.rows[0]),
+            `Secuencia ${existing.document_type}: ${existing.prefix} #${existing.current_number} -> ${result.rows[0].prefix} #${result.rows[0].current_number}`,
+            JSON.stringify({ anterior: existing, nuevo: result.rows[0] }),
             empresaId
         ]);
 
         await client.query('COMMIT');
 
-        res.status(200).json({ 
-            success: true, 
-            message: `Secuencia fiscal blindada y actualizada con éxito para la Serie ${prefix}.`,
+        res.status(200).json({
+            success: true,
+            message: `Secuencia fiscal blindada y actualizada con éxito para la Serie ${result.rows[0].prefix}.`,
             data: result.rows[0]
         });
     } catch (error) {
         await client.query('ROLLBACK');
+        if (error.code === '23505') {
+            return res.status(409).json({ error: 'Ya existe otra secuencia en tu empresa con ese mismo prefijo.' });
+        }
         console.error('❌ Error crítico actualizando secuencia fiscal:', error);
-        res.status(error.message.includes('no existe') ? 404 : 500).json({ 
-            error: error.message.includes('no existe') ? error.message : 'Error interno de base de datos al asegurar la secuencia.' 
+        res.status(error.message.includes('no existe') ? 404 : 500).json({
+            error: error.message.includes('no existe') ? error.message : 'Error interno de base de datos al asegurar la secuencia.'
         });
     } finally {
         client.release();
@@ -245,25 +271,23 @@ const createRegister = async (req, res) => {
             RETURNING *
         `, [safeName, safeSerie, safeMarginTop, empresaId]);
 
+        const newCajaId = newReg.rows[0].id;
         const newCajaSerie = newReg.rows[0].serie;
 
-        // 2. 🚀 FASE 3: Asignamos secuencias vírgenes por PREFIJO (Sin asociarlas al ID de la caja)
+        // 2. Asignamos secuencias vírgenes vinculadas a la estación y a la empresa
         const defaultSequences = [
-            { type: 'FACTURA', prefix: newCajaSerie },
-            { type: 'FORMA_LIBRE', prefix: `FL-${newCajaSerie}` }, 
+            { type: 'FACTURA', prefix: `FL-${newCajaSerie}` },
             { type: 'NOTA_CREDITO', prefix: `NC-${newCajaSerie}` },
-            { type: 'NOTA_DEBITO', prefix: `ND-${newCajaSerie}` },
             { type: 'NOTA_ENTREGA', prefix: `NE-${newCajaSerie}` },
             { type: 'TICKET', prefix: `T-${newCajaSerie}` }
         ];
 
         for (const seq of defaultSequences) {
-            // Se inyecta la empresa y se ignora el insert si ya existe esa secuencia con ese prefijo
             await client.query(`
-                INSERT INTO document_sequences (document_type, prefix, current_number, is_active, is_locked, empresa_id)
-                VALUES ($1, $2, 0, true, true, $3)
+                INSERT INTO document_sequences (document_type, prefix, current_number, is_active, is_locked, empresa_id, register_id)
+                VALUES ($1, $2, 0, true, true, $3, $4)
                 ON CONFLICT (empresa_id, document_type, prefix) DO NOTHING
-            `, [seq.type, seq.prefix, empresaId]);
+            `, [seq.type, seq.prefix, empresaId, newCajaId]);
         }
 
         // 3. Auditoría de creación de caja
@@ -291,35 +315,72 @@ const createRegister = async (req, res) => {
     }
 };
 
-// 🏢 [INTACTO 100%] Controlador para Actualizar la Identidad y Configuración Fiscal de la Empresa
+// 🏢 BLINDADO SENIAT: Actualiza identidad comercial y fiscal (RIF y Razón Social inmutables por Prov. 0071)
 const updateTenantSettings = async (req, res) => {
     const client = await pool.connect();
     try {
         const empresaId = req.user.empresa_id;
-        const { 
-            companyName, tradeName, companyDocument, 
-            companyPhone, companyAddress, logoUrl, 
-            configFiscal 
+        const {
+            tradeName,
+            companyPhone,
+            companyAddress,
+            logoUrl,
+            configFiscal
         } = req.body;
+
+        const cleanAddress = sanitizeText(companyAddress);
+        if (!cleanAddress) {
+            return res.status(400).json({ error: 'La Dirección Fiscal Completa es obligatoria según Providencia 0071.' });
+        }
+
+        // 🛡️ Validar alícuotas legales vigentes en Venezuela
+        let safeFiscal = null;
+        if (configFiscal && typeof configFiscal === 'object') {
+            const validModes = ['FORMA_LIBRE', 'FISCAL_PRINTER', 'ELECTRONIC'];
+            const validIvaRates = [0, 0.08, 0.16, 0.31];
+            const parsedIva = Number(configFiscal.defaultTaxRate);
+            const parsedIgtf = Number(configFiscal.igtfRate);
+
+            safeFiscal = {
+                ...configFiscal,
+                invoiceMode: validModes.includes(configFiscal.invoiceMode) ? configFiscal.invoiceMode : 'FORMA_LIBRE',
+                taxName: sanitizeText(configFiscal.taxName || 'IVA').toUpperCase() || 'IVA',
+                defaultTaxRate: validIvaRates.includes(parsedIva) ? parsedIva : 0.16,
+                igtfRate: parsedIgtf === 0.03 ? 0.03 : 0
+            };
+        }
 
         await client.query('BEGIN');
 
-        // 🚨 BLINDAJE SAAS: Actualizamos SÓLO la fila donde id = empresaId
+        // 🚨 BLINDAJE SAAS + PROV. 0071: NO se modifican 'nombre' ni 'rif' desde el panel cliente
         const result = await client.query(`
-            UPDATE empresas 
-            SET nombre = COALESCE($1, nombre),
-                nombre_fantasia = COALESCE($2, nombre_fantasia),
-                rif = COALESCE($3, rif),
-                telefono = COALESCE($4, telefono),
-                direccion = COALESCE($5, direccion),
-                logo_url = COALESCE($6, logo_url),
-                config_fiscal = COALESCE($7, config_fiscal)
-            WHERE id = $8
+            UPDATE empresas
+            SET nombre_fantasia = COALESCE($1, nombre_fantasia),
+                telefono = COALESCE($2, telefono),
+                direccion = COALESCE($3, direccion),
+                logo_url = $4,
+                config_fiscal = COALESCE($5, config_fiscal)
+            WHERE id = $6
             RETURNING *
         `, [
-            companyName, tradeName, companyDocument,
-            companyPhone, companyAddress, logoUrl,
-            configFiscal ? JSON.stringify(configFiscal) : null,
+            sanitizeText(tradeName) || null,
+            sanitizeText(companyPhone) || null,
+            cleanAddress,
+            logoUrl ? logoUrl.trim() : null,
+            safeFiscal ? JSON.stringify(safeFiscal) : null,
+            empresaId
+        ]);
+
+        await client.query(`
+            INSERT INTO audit_logs (user_id, user_name, action, module, details, new_values, created_at, empresa_id)
+            VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7)
+        `, [
+            req.user.id || 1,
+            req.user.username || 'ADMIN',
+            'UPDATE_TENANT_SETTINGS',
+            'ADMINISTRACION',
+            `Actualizó configuración fiscal (${safeFiscal?.invoiceMode || 'SIN CAMBIO'}, IVA ${(safeFiscal?.defaultTaxRate ?? 0.16) * 100}%, IGTF ${(safeFiscal?.igtfRate ?? 0) * 100}%)`,
+            JSON.stringify({ tradeName, companyPhone, companyAddress: cleanAddress, configFiscal: safeFiscal }),
             empresaId
         ]);
 
