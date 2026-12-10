@@ -224,11 +224,16 @@ export const PurchasesView = memo(({
                                     key={product?.id || Math.random()} 
                                     className="flex justify-between items-center p-3.5 hover:bg-slate-50/80 border-b border-slate-100 last:border-b-0 cursor-pointer group relative overflow-hidden transition-all duration-200"
                                     onClick={() => {
-                                        const modalImage = product?.image ? `<img src="${product.image}" class="w-24 h-24 object-cover rounded-2xl shadow-sm border border-slate-100 mb-2 mx-auto">` : `<div class="w-20 h-20 mx-auto bg-slate-100 rounded-full flex items-center justify-center text-4xl mb-2">${product?.icon_emoji || '📦'}</div>`;
+                                        const rawIcon = product?.image || product?.icon_emoji || (product?.is_raw_material ? '🏭' : '📦');
+                                        const isImage = typeof rawIcon === 'string' && (rawIcon.startsWith('data:image') || rawIcon.startsWith('http') || rawIcon.startsWith('/'));
+                                        const modalImage = isImage
+                                            ? `<img src="${rawIcon}" alt="${product?.name || 'Producto'}" class="w-24 h-24 object-cover rounded-2xl shadow-sm border border-slate-100 mb-2 mx-auto" />`
+                                            : `<div class="w-20 h-20 mx-auto bg-slate-100 rounded-full flex items-center justify-center text-4xl mb-2 overflow-hidden">${rawIcon}</div>`;
+
                                         Swal.fire({
                                             title: `<div class="text-xl font-bold text-slate-700 flex flex-col items-center">${modalImage}<span>${product?.name || 'Producto'}</span><span class="text-xs font-normal text-slate-400">Stock Actual: ${product?.stock || 0}</span></div>`,
-                                            html: `<div class="flex flex-col gap-4 mt-2 px-4"><div class="text-left"><label class="block text-xs font-bold text-slate-600 uppercase mb-1">Cantidad Recibida</label><input id="swal-qty" type="number" class="w-full p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-2xl text-center text-slate-800 focus:border-slate-400 focus:outline-none" placeholder="0"></div><div class="text-left"><label class="block text-xs font-bold text-slate-400 uppercase mb-1">Costo Unitario ($)</label><input id="swal-cost" type="number" class="w-full p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-xl text-center text-slate-600 focus:border-slate-400 focus:outline-none" value="${product?.price_usd || ''}"></div></div>`,
-                                            showCancelButton: true, confirmButtonColor: '#1e293b', cancelButtonColor: '#94a3b8', confirmButtonText: 'Agregar a Lista', focusConfirm: false,
+                                            html: `<div class="flex flex-col gap-4 mt-2 px-4"><div class="text-left"><label class="block text-xs font-bold text-slate-600 uppercase mb-1">Cantidad Recibida</label><input id="swal-qty" type="number" step="any" class="w-full p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-2xl text-center text-slate-800 focus:border-slate-400 focus:outline-none" placeholder="0"></div><div class="text-left"><label class="block text-xs font-bold text-slate-400 uppercase mb-1">Costo Unitario ($)</label><input id="swal-cost" type="number" step="any" class="w-full p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-xl text-center text-slate-600 focus:border-slate-400 focus:outline-none" value="${product?.price_usd || ''}"></div></div>`,
+                                            showCancelButton: true, confirmButtonColor: '#1e293b', cancelButtonColor: '#94a3b8', confirmButtonText: 'Agregar a Lista', cancelButtonText: 'Cancelar', focusConfirm: false,
                                             preConfirm: () => {
                                                 const qty = document.getElementById('swal-qty')?.value;
                                                 const cost = document.getElementById('swal-cost')?.value;
@@ -313,7 +318,7 @@ export const PurchasesView = memo(({
                                                 key={idx} 
                                                 className="border-b border-slate-100 last:border-b-0 cursor-pointer hover:bg-rose-50/80 group transition-colors" 
                                                 onClick={() => {
-                                                    Swal.fire({ title: '¿Quitar ítem?', text: `¿Eliminar "${item?.name || 'Producto'}"?`, icon: 'warning', showCancelButton: true, confirmButtonColor: '#e11d48', cancelButtonColor: '#94a3b8', confirmButtonText: 'Sí, quitar', focusCancel: true }).then((result) => { 
+                                                    Swal.fire({ title: '¿Quitar ítem?', text: `¿Eliminar "${item?.name || 'Producto'}"?`, icon: 'warning', showCancelButton: true, confirmButtonColor: '#e11d48', cancelButtonColor: '#94a3b8', confirmButtonText: 'Sí, quitar', cancelButtonText: 'Cancelar', focusCancel: true }).then((result) => { 
                                                         if (result.isConfirmed) setPurchaseCart(prev => prev.filter((_, i) => i !== idx)); 
                                                     });
                                                 }}
