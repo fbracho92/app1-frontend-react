@@ -134,7 +134,7 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
     
     const itemTotalBase = parseFloat(item.price_usd || 0) * (item.quantity || 0);
     
-    if (item.is_taxable) {
+    if (item.is_taxable && activeIvaRate > 0) {
         rawSubtotalTaxableUSD += itemTotalBase;
     } else {
         rawSubtotalExemptUSD += itemTotalBase;

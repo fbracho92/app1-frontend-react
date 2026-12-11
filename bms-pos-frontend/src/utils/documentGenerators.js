@@ -93,7 +93,7 @@ export const printKardexReport = (kardexProduct, kardexHistory, bcvRate, userIde
     const costoUnitRef = parseFloat(kardexProduct.price_usd);
     const costoUnitBs = costoUnitRef * bcvRate;
     const valorTotalBs = stockActual * costoUnitBs;
-    
+
     // ?? UX PRO: Extracci¨®n y normalizaci¨®n de la unidad de medida real
     let unitDisplay = (kardexProduct.unit_measure || 'UND').toUpperCase().trim();
     if (unitDisplay === 'KILO' || unitDisplay === 'KILOGRAMO') unitDisplay = 'KG';
@@ -115,10 +115,10 @@ export const printKardexReport = (kardexProduct, kardexHistory, bcvRate, userIde
     autoTable(doc, {
         startY: 60,
         head: [[
-            'FECHA', 'DOC. REF', 'CONCEPTO', 
+            'FECHA', 'DOC. REF', 'CONCEPTO',
             'TIPO', 'CANT',
-            `COSTO UNIT (Bs)`, `TOTAL OP (Bs)`, 
-            `TOTAL OP (Ref)`, 
+            `COSTO UNIT (Bs)`, `TOTAL OP (Bs)`,
+            `TOTAL OP (Ref)`,
             'SALDO'
         ]],
         body: sortedHistory.map(mov => {
@@ -133,7 +133,7 @@ export const printKardexReport = (kardexProduct, kardexHistory, bcvRate, userIde
             const costBs = costRef * bcvRate;
             const totalRef = costRef * movQty;
             const totalBs = totalRef * bcvRate;
-            
+
             // Limpiar concepto para evitar caracteres raros
             const cleanReason = mov.reason ? mov.reason.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/_/g, ' ') : 'MOVIMIENTO';
 
@@ -142,11 +142,11 @@ export const printKardexReport = (kardexProduct, kardexHistory, bcvRate, userIde
                 mov.document_ref || '-',
                 cleanReason,
                 mov.type === 'IN' ? 'ENTRADA' : 'SALIDA',
-                formatQuantity(movQty), 
+                formatQuantity(movQty),
                 formatBs(costBs),
                 formatBs(totalBs),
                 formatUSD(totalRef),
-                formatQuantity(newStock) 
+                formatQuantity(newStock)
             ];
         }),
         styles: { fontSize: 8, cellPadding: 2, valign: 'middle' },
@@ -184,7 +184,7 @@ export const printKardexReport = (kardexProduct, kardexHistory, bcvRate, userIde
     doc.setDrawColor(0, 0, 0);
     doc.line(200, finalY + 15, 270, finalY + 15);
     doc.text("Conformado Por (Firma y Sello)", 220, finalY + 20);
-    
+
     // Sanitizar nombre para el archivo
     const safeFileName = cleanProductName.replace(/[^a-zA-Z0-9]/g, '_');
     doc.save(`Kardex_Valorizado_${safeFileName}.pdf`);
@@ -192,7 +192,7 @@ export const printKardexReport = (kardexProduct, kardexHistory, bcvRate, userIde
 
 // --- 1. FUNCI¨®N DE REPORTE DE AUDITOR¨ªA (MARCA BLANCA, FILTRO LEGAL Y ORDENAMIENTO) ---
 export const printInventoryAuditPDF = (products, bcvRate, userIdentity = null) => {
-    
+
     // ?? 1. FILTRO LEGAL Y UX: Solo reflejar mercanc¨ªa con stock > 0 y excluir SERVICIOS (intangibles)
     let existingProducts = products.filter(p => parseFloat(p.stock) > 0 && !p.is_service);
 
@@ -206,7 +206,7 @@ export const printInventoryAuditPDF = (products, bcvRate, userIdentity = null) =
         const catB = (b.category || '').toUpperCase();
         if (catA < catB) return -1;
         if (catA > catB) return 1;
-        
+
         const nameA = (a.name || '').toUpperCase();
         const nameB = (b.name || '').toUpperCase();
         return nameA.localeCompare(nameB);
@@ -221,10 +221,10 @@ export const printInventoryAuditPDF = (products, bcvRate, userIdentity = null) =
     const pageWidth = doc.internal.pageSize.width;
 
     const colors = {
-        header: [30, 41, 59],    
-        accent: [225, 29, 43],   
-        text: [51, 65, 85],      
-        bg: [241, 245, 249]      
+        header: [30, 41, 59],
+        accent: [225, 29, 43],
+        text: [51, 65, 85],
+        bg: [241, 245, 249]
     };
 
     const formatQuantity = (val) => {
@@ -247,10 +247,10 @@ export const printInventoryAuditPDF = (products, bcvRate, userIdentity = null) =
 
     // Sanitizar Raz¨®n Social
     const safeName = finalCompanyName.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    
+
     doc.setFontSize(9);
-    doc.text(`RIF: ${finalCompanyDocument}`, 14, 24); 
-    doc.text(`Razon Social: ${safeName}`, 14, 29); 
+    doc.text(`RIF: ${finalCompanyDocument}`, 14, 24);
+    doc.text(`Razon Social: ${safeName}`, 14, 29);
 
     const dateStr = new Date().toLocaleString('es-VE');
     const rateStr = formatBs(bcvRate);
@@ -310,7 +310,7 @@ export const printInventoryAuditPDF = (products, bcvRate, userIdentity = null) =
             const totalUSD = stock * price;
             const totalVES = totalUSD * bcvRate;
             const unitVES = price * bcvRate;
-            
+
             // UX PRO: Normalizaci¨®n de la unidad de medida (Kilo -> KG)
             let unitMeasure = (item.unit_measure || 'UND').toUpperCase().trim();
             if (unitMeasure === 'KILO' || unitMeasure === 'KILOGRAMO') unitMeasure = 'KG';
@@ -398,7 +398,7 @@ export const printPhysicalCountReport = (inventoryFilteredData, products, userId
         const catB = (b.category || '').toUpperCase();
         if (catA < catB) return -1;
         if (catA > catB) return 1;
-        
+
         const nameA = (a.name || '').toUpperCase();
         const nameB = (b.name || '').toUpperCase();
         return nameA.localeCompare(nameB);
@@ -430,7 +430,7 @@ export const printPhysicalCountReport = (inventoryFilteredData, products, userId
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
-    
+
     // FIX ENCODING: Textos limpios sin acentos
     doc.text("ACTA DE TOMA DE INVENTARIO FISICO", 14, 12);
 
@@ -440,7 +440,7 @@ export const printPhysicalCountReport = (inventoryFilteredData, products, userId
 
     // Sanitizar Raz¨®n Social
     const safeName = finalCompanyName.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    
+
     doc.setFontSize(9);
     doc.text(`RIF: ${finalCompanyDocument}`, 14, 24);
     doc.text(`Razon Social: ${safeName}`, 14, 28);
@@ -457,7 +457,7 @@ export const printPhysicalCountReport = (inventoryFilteredData, products, userId
             // Sanitizamos textos din¨¢micos desde la BD para la tabla
             const cleanName = item.name ? item.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").substring(0, 45) : 'N/A';
             const cleanCat = item.category ? item.category.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : 'General';
-            
+
             return [
                 item.barcode || `INT-${item.id}`,
                 cleanCat,
@@ -526,18 +526,18 @@ export const printLegalDebtReport = async (ReportService, bcvRate, userIdentity 
         const brand = userIdentity ? { ...tenantConfig, ...userIdentity } : tenantConfig;
         const finalCompanyName = brand.companyName || brand.tradeName || tenantConfig.companyName || 'Empresa';
         const finalCompanyDocument = brand.companyDocument || tenantConfig.companyDocument || 'J-00000000-0';
-        
-        // Anti-corrupci¨®n de acentos para el PDF
-        const safeName = finalCompanyName.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); 
 
-        const doc = new jsPDF('l', 'mm', 'a4'); 
+        // Anti-corrupci¨®n de acentos para el PDF
+        const safeName = finalCompanyName.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+        const doc = new jsPDF('l', 'mm', 'a4');
         const pageWidth = doc.internal.pageSize.width;
 
         const colors = {
-            header: [30, 41, 59],    
-            accent: [225, 29, 43],   
-            text: [51, 65, 85],      
-            bg: [241, 245, 249]      
+            header: [30, 41, 59],
+            accent: [225, 29, 43],
+            text: [51, 65, 85],
+            bg: [241, 245, 249]
         };
 
         doc.setFillColor(...colors.header);
@@ -567,8 +567,8 @@ export const printLegalDebtReport = async (ReportService, bcvRate, userIdentity 
             head: [['CLIENTE / RAZON SOCIAL', 'RIF/CI', 'Nro FACT', 'EMISION', 'VENCIMIENTO', 'DIAS VENC.', `SALDO (${tenantConfig.secondaryCurrency})`, `SALDO (${tenantConfig.primaryCurrency})`]],
             body: debts.map(d => {
                 const daysOverdue = Math.ceil((new Date() - new Date(d.due_date)) / (1000 * 60 * 60 * 24));
-                const balanceBs = parseFloat(d.balance_usd) * bcvRate; 
-                
+                const balanceBs = parseFloat(d.balance_usd) * bcvRate;
+
                 // Limpieza de caracteres para el nombre del cliente
                 const cleanFullName = d.full_name ? d.full_name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").substring(0, 35) : 'Desconocido';
 
@@ -601,9 +601,9 @@ export const printLegalDebtReport = async (ReportService, bcvRate, userIdentity 
                 if (data.section === 'body' && data.column.index === 5) {
                     const val = parseInt(data.cell.raw);
                     if (!isNaN(val) && val > 0) {
-                        data.cell.styles.textColor = [220, 53, 69]; 
+                        data.cell.styles.textColor = [220, 53, 69];
                     } else {
-                        data.cell.styles.textColor = [40, 167, 69]; 
+                        data.cell.styles.textColor = [40, 167, 69];
                     }
                 }
             }
@@ -678,9 +678,9 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
         const pageWidth = doc.internal.pageSize.width;
 
         const colors = {
-            header: [30, 41, 59], 
+            header: [30, 41, 59],
             bg: [248, 250, 252],
-            red: [220, 38, 38]   
+            red: [220, 38, 38]
         };
 
         doc.setFillColor(...colors.header);
@@ -712,7 +712,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
             ]],
             body: sales.flatMap(s => {
                 const rate = parseFloat(s.tasa || currentRate || 1);
-                
+
                 // ? 1. Calculamos el descuento y las bases brutas en Bs
                 const descuentoBs = parseFloat(s.discount_usd || 0) * rate;
                 const rawExentoBs = parseFloat(s.subtotal_exempt_usd || 0) * rate;
@@ -730,10 +730,15 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
                     baseBs = rawBaseBs - (descuentoBs * propBase);
                 }
 
-                // ? 3. Calculamos IVA sobre la base neta, e IGTF directo
-                const rowIvaRate = (s.iva_rate !== null && s.iva_rate !== undefined && s.iva_rate !== '') ? parseFloat(s.iva_rate) : 0.16;const ivaBs = baseBs * rowIvaRate;
+                // ? 3. Calculamos IVA sobre la base neta, e IGTF directo (Si iva_rate === 0, todo va a Exento)
+                const rowIvaRate = (s.iva_rate !== null && s.iva_rate !== undefined && s.iva_rate !== '') ? parseFloat(s.iva_rate) : 0.16;
+                if (rowIvaRate === 0 && baseBs > 0) {
+                    exentoBs += baseBs;
+                    baseBs = 0;
+                }
+                const ivaBs = baseBs * rowIvaRate;
                 const igtfBs = parseFloat(s.igtf_ves || (parseFloat(s.igtf_usd || 0) * rate));
-                
+
                 // El Total de Ventas debe ser matem¨¢ticamente la suma de todas las bases y tributos
                 const totalBs = exentoBs + baseBs + ivaBs + igtfBs;
 
@@ -742,7 +747,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
                 const cleanIdNumber = sanitizePDF(s.id_number || 'GENERICO');
 
                 const rows = [];
-                
+
                 // FILA 1: Factura Original (SIEMPRE en positivo, refleja que la venta ocurri¨® en el sistema)
                 rows.push([
                     new Date(s.created_at).toLocaleDateString('es-VE'),
@@ -750,7 +755,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
                     cleanClientName,
                     s.invoice_number || '-',
                     s.control_number || '-',
-                    '-', 
+                    '-',
                     s.fiscal_machine_serial || '-',
                     formatBs(totalBs),
                     formatBs(exentoBs),
@@ -763,14 +768,14 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
                 if (s.status === 'ANULADO') {
                     // Si la m¨¢quina no dio un NRO de N/C fiscal, le asignamos uno de control interno para justificar la reversi¨®n
                     const ncNumber = s.credit_note_number || `NC-${s.id}`;
-                    
+
                     rows.push([
                         new Date(s.created_at).toLocaleDateString('es-VE'),
                         cleanIdNumber,
                         cleanClientName,
                         s.invoice_number, // Referencia a la factura que anula
-                        s.credit_note_control || s.control_number || '-', 
-                        ncNumber, 
+                        s.credit_note_control || s.control_number || '-',
+                        ncNumber,
                         s.fiscal_machine_serial || '-',
                         `-${formatBs(totalBs)}`,
                         `-${formatBs(exentoBs)}`,
@@ -796,7 +801,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
                 2: { cellWidth: 50 }, // Ampliado para textos largos (Raz¨®n Social)
                 3: { halign: 'center' },
                 4: { halign: 'center' },
-                5: { halign: 'center' }, 
+                5: { halign: 'center' },
                 6: { halign: 'center', fontSize: 6 },
                 7: { halign: 'right', fontStyle: 'bold' },
                 8: { halign: 'right' },
@@ -805,15 +810,15 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
                 11: { halign: 'right' }
             },
             // Estilo visual: Las Notas de Cr¨¦dito se pintar¨¢n de rojo
-            didParseCell: function(data) {
+            didParseCell: function (data) {
                 if (data.section === 'body') {
-                    const isCreditNoteRow = data.row.raw[5] !== '-'; 
+                    const isCreditNoteRow = data.row.raw[5] !== '-';
 
                     if (isCreditNoteRow) {
                         data.cell.styles.textColor = colors.red; // Letra roja
                         // Fondo rojo claro
-                        if (data.row.index % 2 === 0) data.cell.styles.fillColor = [254, 226, 226]; 
-                        else data.cell.styles.fillColor = [254, 202, 202]; 
+                        if (data.row.index % 2 === 0) data.cell.styles.fillColor = [254, 226, 226];
+                        else data.cell.styles.fillColor = [254, 202, 202];
                     }
                 }
             }
@@ -844,8 +849,13 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
                 baseBs = rawBaseBs - (descuentoBs * propBase);
             }
 
+            const sumIvaRate = (s.iva_rate !== null && s.iva_rate !== undefined && s.iva_rate !== '') ? parseFloat(s.iva_rate) : 0.16;
+            if (sumIvaRate === 0 && baseBs > 0) {
+                exentoBs += baseBs;
+                baseBs = 0;
+            }
             totalBase += baseBs;
-            const sumIvaRate = (s.iva_rate !== null && s.iva_rate !== undefined && s.iva_rate !== '') ? parseFloat(s.iva_rate) : 0.16;totalIva += baseBs * sumIvaRate;
+            totalIva += baseBs * sumIvaRate;
             totalExento += exentoBs;
             totalIgtf += parseFloat(s.igtf_ves || (parseFloat(s.igtf_usd || 0) * rate));
         });
@@ -883,7 +893,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
         doc.text("Registro sin tachaduras ni enmiendas. Expresado en moneda de curso legal (Bs.) conforme a la normativa tributaria vigente.", 14, bottomY);
 
         doc.setDrawColor(0);
-        doc.line(200, bottomY, 300, bottomY); 
+        doc.line(200, bottomY, 300, bottomY);
         doc.text("Firma del Contribuyente / Rep. Legal", 230, bottomY + 4);
 
         doc.save(`Libro_Ventas_${reportDateRange.start}_al_${reportDateRange.end}.pdf`);
@@ -940,7 +950,7 @@ export const downloadCSV = (data, fileName, bcvRate) => {
         });
 
         orderedHeaders = ["CODIGO", "CATEGORIA", "PRODUCTO", "UNIDAD", "CANTIDAD", "COSTO UNIT (Ref)", `COSTO UNIT (${tenantConfig.primaryCurrency})`, "TOTAL (Ref)", `TOTAL (${tenantConfig.primaryCurrency})`];
-        
+
         rowMapper = (row) => {
             let unitMeasure = (row.unit_measure || 'UND').toUpperCase().trim();
             if (unitMeasure === 'KILO' || unitMeasure === 'KILOGRAMO') unitMeasure = 'KG';
@@ -1037,7 +1047,7 @@ export const downloadCSV = (data, fileName, bcvRate) => {
         orderedHeaders.forEach((header, idx) => {
             let value = mappedRow[header];
             if (value === null || value === undefined) value = '';
-            
+
             // Asignamos clases de ancho seg¨²n la columna
             let cssClass = "text";
             if (idx === 0) cssClass += " col-codigo";
@@ -1082,6 +1092,10 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     // Fusionamos la configuraciÃ³n base (BMS Digital) con los datos fiscales reales de la empresa logueada
     const brand = userIdentity ? { ...tenantConfig, ...userIdentity } : tenantConfig;
     const configFiscalBrand = brand.configFiscal || {};
+    const ivaRate = (configFiscalBrand.defaultTaxRate !== undefined && configFiscalBrand.defaultTaxRate !== null)
+        ? Number(configFiscalBrand.defaultTaxRate)
+        : Number(brand.defaultTaxRate !== undefined ? brand.defaultTaxRate : 0.16);
+    const isCompanyExempt = ivaRate === 0;
 
     const rate = historicalRate ? parseFloat(historicalRate) : bcvRate;
     const isVoided = saleStatus === 'ANULADO';
@@ -1111,10 +1125,10 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         const priceUsd = parseFloat(item.price_at_moment_usd || item.price_usd || 0);
         const qty = parseFloat(item.quantity);
         const totalItemUsd = priceUsd * qty;
-        
-        // ValidaciÃ³n estricta de estatus gravable
-        const isTaxable = (item.is_taxable === true || item.is_taxable === 'true' || item.is_taxable === 1);
-        
+
+        // Validación estricta de estatus gravable (Si la empresa es Exenta 0%, todo pasa a (E))
+        const isTaxable = !isCompanyExempt && (item.is_taxable === true || item.is_taxable === 'true' || item.is_taxable === 1);
+
         // AsignaciÃ³n obligatoria del marcador (G) o (E) segÃºn Providencia
         const taxMark = isTaxable ? ' (G)' : ' (E)';
 
@@ -1180,7 +1194,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         } else {
             const subtotalItemBs = totalItemUsd * rate;
             totalRefBase += totalItemUsd;
-            
+
             if (isTaxable) {
                 rawTotalBsBase += subtotalItemBs;
                 rawTotalUsdGravable += totalItemUsd;
@@ -1189,7 +1203,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
             }
 
             const cleanName = item.name.replace(/\[CAP:.*?\]/i, '').trim();
-            
+
             // ðŸš¨ UX PRO BLINDAJE: Limpieza nativa de decimales innecesarios (Ej: 10.000 -> 10 | 0.350 -> 0.35)
             // Esto asegura que la vista impresa sea impecable sin afectar la contabilidad.
             const displayQty = parseFloat(qty).toString();
@@ -1217,7 +1231,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     let totalBsExento = rawTotalBsExento;
     let totalBsBase = rawTotalBsBase;
     let totalUsdGravable = rawTotalUsdGravable;
-    
+
     // Convertimos el descuento de Ref a Bs para el ticket local
     const discountBs = discountUsd * rate;
 
@@ -1231,8 +1245,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         totalBsExento = totalUsdExento * rate;
     }
 
-    // ðŸš¨ LECTURA DINÃMICA DE IMPUESTOS Y MONEDAS DESDE EL TENANT
-    const ivaRate = configFiscalBrand.defaultTaxRate !== undefined ? configFiscalBrand.defaultTaxRate : brand.defaultTaxRate;
+    // 🚨 LECTURA DINÁMICA DE IMPUESTOS Y MONEDAS DESDE EL TENANT (ivaRate ya fue resuelto arriba)
     const igtfRateAmount = configFiscalBrand.igtfRate !== undefined ? configFiscalBrand.igtfRate : brand.igtfRate;
     const taxName = configFiscalBrand.taxName || brand.taxName;
     const primaryCurrency = brand.primaryCurrency || 'Bs';
@@ -1240,7 +1253,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
 
     const ivaBs = totalBsBase * ivaRate;
     const ivaUsd = totalUsdGravable * ivaRate;
-    
+
     // IGTF convertido a BolÃ­vares
     const igtfBs = igtfUsd * rate;
 
@@ -1266,12 +1279,12 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
         docTitle = 'ORDEN DE DESPACHO';
         noFiscalWarning = '<div class="warning-box">DOCUMENTO NO VÁLIDO COMO FACTURA</div>';
     }
-    
+
     if (isCredit && !isFiscal) {
         docTitle = 'CONTROL DE CRÉDITO';
         noFiscalWarning = '<div class="warning-box">DOCUMENTO NO VÁLIDO COMO FACTURA</div>';
     }
-    
+
     if (isVoided) {
         docTitle = 'DOCUMENTO ANULADO';
     }
@@ -1283,55 +1296,55 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     // =====================================================================
     // Leemos el modo directamente desde la configuraciÃ³n de la empresa inyectada
     const isFormaLibreMode = invoiceType === 'FORMA_LIBRE' || configFiscalBrand.invoiceMode === 'FORMA_LIBRE' || brand.invoiceMode === 'FORMA_LIBRE';
-        
+
     if (isFormaLibreMode && isFiscal && !isCredit) {
-            
-            // ðŸ›¡ï¸?PUNTO 1: CALCE DINÃMICO (Configurable por el usuario para esquivar el membrete)
-            const marginTopMM = configFiscalBrand.formaLibreMarginTop || brand.formaLibreMarginTop || 45; 
-            const marginLeftMM = configFiscalBrand.formaLibreMarginLeft || brand.formaLibreMarginLeft || 10;
-            const formSize = configFiscalBrand.printerPaperSize || brand.formaLibrePaperSize || 'half-letter';
-            const pageHeight = formSize === 'letter' ? '279mm' : '140mm';
 
-            // ðŸ›¡ï¸?PUNTO 2: IDENTIFICACIÃ“N CON SERIE DINÃMICA BLINDADA
-            let docSerie = configFiscalBrand.formaLibreSerie || brand.formaLibreSerie || 'SERIE - A';
-            
-            // 1. Rescate Seguro AsÃ­ncrono (Lee lo que inyectÃ³ el Modal temporalmente)
-            try {
-                const printSerie = localStorage.getItem('bms_print_serie');
-                const activeRegister = JSON.parse(localStorage.getItem('bms_active_register'));
-                
-                if (printSerie) {
-                    docSerie = printSerie; // ðŸš¨ Prioridad 1: Lee la variable del puente asÃ­ncrono (3 segundos)
-                } else if (activeRegister && activeRegister.serie) {
-                    docSerie = activeRegister.serie; // Prioridad 2: La caja abierta actualmente
-                }
-            } catch (e) {
-                // Ignorar silenciosamente si no existe
+        // ðŸ›¡ï¸?PUNTO 1: CALCE DINÃMICO (Configurable por el usuario para esquivar el membrete)
+        const marginTopMM = configFiscalBrand.formaLibreMarginTop || brand.formaLibreMarginTop || 45;
+        const marginLeftMM = configFiscalBrand.formaLibreMarginLeft || brand.formaLibreMarginLeft || 10;
+        const formSize = configFiscalBrand.printerPaperSize || brand.formaLibrePaperSize || 'half-letter';
+        const pageHeight = formSize === 'letter' ? '279mm' : '140mm';
+
+        // ðŸ›¡ï¸?PUNTO 2: IDENTIFICACIÃ“N CON SERIE DINÃMICA BLINDADA
+        let docSerie = configFiscalBrand.formaLibreSerie || brand.formaLibreSerie || 'SERIE - A';
+
+        // 1. Rescate Seguro AsÃ­ncrono (Lee lo que inyectÃ³ el Modal temporalmente)
+        try {
+            const printSerie = localStorage.getItem('bms_print_serie');
+            const activeRegister = JSON.parse(localStorage.getItem('bms_active_register'));
+
+            if (printSerie) {
+                docSerie = printSerie; // ðŸš¨ Prioridad 1: Lee la variable del puente asÃ­ncrono (3 segundos)
+            } else if (activeRegister && activeRegister.serie) {
+                docSerie = activeRegister.serie; // Prioridad 2: La caja abierta actualmente
             }
+        } catch (e) {
+            // Ignorar silenciosamente si no existe
+        }
 
-            // 2. Extracción limpia de la Serie (Ej: "FL-A00000019" -> "A" -> "SERIE - A")
-            if (fiscalControlNumber && typeof fiscalControlNumber === 'string') {
-                const cleanedCtrl = fiscalControlNumber
-                    .replace(/^(?:FL|NC|ND|NE|T)-/i, '')
-                    .replace(/\d+$/, '')
-                    .trim();
-                if (cleanedCtrl && /[a-zA-Z]/.test(cleanedCtrl)) {
-                    docSerie = cleanedCtrl.toUpperCase();
-                }
+        // 2. Extracción limpia de la Serie (Ej: "FL-A00000019" -> "A" -> "SERIE - A")
+        if (fiscalControlNumber && typeof fiscalControlNumber === 'string') {
+            const cleanedCtrl = fiscalControlNumber
+                .replace(/^(?:FL|NC|ND|NE|T)-/i, '')
+                .replace(/\d+$/, '')
+                .trim();
+            if (cleanedCtrl && /[a-zA-Z]/.test(cleanedCtrl)) {
+                docSerie = cleanedCtrl.toUpperCase();
             }
+        }
 
-            // ðŸ›¡ï¸?BLINDAJE DE FORMATO: Si solo nos dio una letra (Ej: "B"), lo convertimos a "SERIE - B"
-            const formattedSerie = docSerie.length === 1 ? `SERIE - ${docSerie.toUpperCase()}` : docSerie;
+        // ðŸ›¡ï¸?BLINDAJE DE FORMATO: Si solo nos dio una letra (Ej: "B"), lo convertimos a "SERIE - B"
+        const formattedSerie = docSerie.length === 1 ? `SERIE - ${docSerie.toUpperCase()}` : docSerie;
 
-            // ðŸš€ FIX UX APLICADO: Extraemos solo los nÃºmeros de forma segura
-            const cleanFormaLibreNum = String(saleId).replace(/[^0-9]/g, '');
+        // ðŸš€ FIX UX APLICADO: Extraemos solo los nÃºmeros de forma segura
+        const cleanFormaLibreNum = String(saleId).replace(/[^0-9]/g, '');
 
-            // 3. Armado Final Inteligente
-            let finalInvoiceString = (fiscalControlNumber && fiscalControlNumber.includes('SERIE')) 
-                ? fiscalControlNumber // Si ya trae el formato completo desde la base de datos
-                : `${formattedSerie} ${cleanFormaLibreNum.padStart(8, '0')}`;
-                
-                
+        // 3. Armado Final Inteligente
+        let finalInvoiceString = (fiscalControlNumber && fiscalControlNumber.includes('SERIE'))
+            ? fiscalControlNumber // Si ya trae el formato completo desde la base de datos
+            : `${formattedSerie} ${cleanFormaLibreNum.padStart(8, '0')}`;
+
+
         return `
         <!DOCTYPE html>
         <html>
@@ -1417,7 +1430,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     const finalCompanyDocument = brand.companyDocument || 'J-00000000-0';
     const finalCompanyAddress = brand.companyAddress || 'Venezuela';
     const finalCompanyPhone = brand.companyPhone || '';
-    
+
     // ExtracciÃ³n segura del mensaje al pie
     const receiptSecondary = configFiscalBrand.receiptSecondaryMessage || brand.receiptSecondaryMessage || 'Recibí conforme mercancía y servicios.';
     const receiptFooter = configFiscalBrand.receiptFooterMessage || brand.receiptFooterMessage || '*** GRACIAS POR SU COMPRA ***';
@@ -1638,7 +1651,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
 </body>
 </html>
 `;
-    }
+}
 
 // --- FUNCIÃ“N REPORTE PDF (UX PREMIUM MARCA BLANCA) ---
 export const printClosingReport = (shift, tenantIdentity = null) => {
@@ -1660,17 +1673,17 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
     };
 
     const colors = {
-        header: [15, 23, 42],  
+        header: [15, 23, 42],
         textHeader: [255, 255, 255],
-        textDark: [30, 41, 59],  
-        textLight: [100, 116, 139], 
-        accent: [37, 99, 235],   
-        bgRow: [248, 250, 252],  
+        textDark: [30, 41, 59],
+        textLight: [100, 116, 139],
+        accent: [37, 99, 235],
+        bgRow: [248, 250, 252],
         line: [226, 232, 240]
     };
 
     doc.setFillColor(...colors.header);
-    doc.rect(0, 0, pageWidth, 40, 'F'); 
+    doc.rect(0, 0, pageWidth, 40, 'F');
 
     doc.setFontSize(18);
     doc.setTextColor(...colors.textHeader);
@@ -1687,7 +1700,7 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
     doc.text(splitAddress, 14, 30);
 
     doc.setFontSize(10);
-    doc.setTextColor(203, 213, 225); 
+    doc.setTextColor(203, 213, 225);
     doc.text(`CONTROL FISCAL INTERNO`, pageWidth - 14, 15, { align: 'right' });
 
     doc.setFontSize(9);
@@ -1695,7 +1708,7 @@ export const printClosingReport = (shift, tenantIdentity = null) => {
     doc.text(`TURNO ID: #${shift.correlativo_interno || shift.id}`, pageWidth - 14, 22, { align: 'right' });
     doc.text(`${new Date(shift.opened_at).toLocaleDateString('es-VE')} ${new Date().toLocaleTimeString('es-VE')}`, pageWidth - 14, 30, { align: 'right' });
 
-    let y = 55; 
+    let y = 55;
 
     doc.setFontSize(11);
     doc.setTextColor(...colors.textDark);
@@ -1838,12 +1851,12 @@ export const exportReportToPDF = (analyticsData, reportDateRange, tenantBrand = 
     const safeAddress = sanitizePDF(tenantBrand?.companyAddress || tenantBrand?.address || tenantConfig?.companyAddress || tenantConfig?.address || '');
 
     const colors = {
-        primary: [0, 86, 179],   
-        secondary: [225, 29, 43], 
-        darkText: [30, 41, 59],   
-        lightText: [100, 116, 139], 
-        bgLight: [248, 250, 252],  
-        border: [226, 232, 240]    
+        primary: [0, 86, 179],
+        secondary: [225, 29, 43],
+        darkText: [30, 41, 59],
+        lightText: [100, 116, 139],
+        bgLight: [248, 250, 252],
+        border: [226, 232, 240]
     };
 
     const drawModernCard = (x, y, width, height, title, valueRef, valueBs, accentColor) => {
@@ -1860,14 +1873,14 @@ export const exportReportToPDF = (analyticsData, reportDateRange, tenantBrand = 
         doc.text(title.toUpperCase(), x + 6, y + 12);
 
         doc.setTextColor(...accentColor);
-        doc.setFontSize(14); 
+        doc.setFontSize(14);
         doc.setFont('helvetica', 'bold');
         doc.text(valueRef, x + 6, y + 20);
 
         if (valueBs) {
             doc.setFontSize(9);
             doc.setTextColor(...colors.darkText);
-            doc.setFont('helvetica', 'bold'); 
+            doc.setFont('helvetica', 'bold');
             doc.text(valueBs, x + 6, y + 26);
         }
     };
@@ -1886,13 +1899,13 @@ export const exportReportToPDF = (analyticsData, reportDateRange, tenantBrand = 
     doc.setTextColor(...colors.darkText);
     doc.setFont('helvetica', 'bold');
     doc.text(safeName, 14, headerY);
-    
+
     doc.setFontSize(9);
     doc.setTextColor(...colors.lightText);
     doc.setFont('helvetica', 'normal');
     headerY += 5;
     doc.text(`RIF: ${safeId}`, 14, headerY);
-    
+
     if (safePhone || safeAddress) {
         headerY += 4;
         const extraInfo = [safePhone ? `Tel: ${safePhone}` : '', safeAddress ? `Dir: ${safeAddress}` : ''].filter(Boolean).join(' | ');
@@ -1900,24 +1913,24 @@ export const exportReportToPDF = (analyticsData, reportDateRange, tenantBrand = 
     }
 
     doc.setFont('helvetica', 'bold');
-doc.setTextColor(...colors.primary);
-headerY += 6;
+    doc.setTextColor(...colors.primary);
+    headerY += 6;
 
-// ??? FIX DEFINITIVO (DD/MM/YYYY limpio)
-const formatSafeDate = (dStr) => {
-    if (!dStr) return '';
-    const parts = String(dStr).split('-');
-    if (parts.length === 3) {
-        const [year, month, day] = parts;
-        return `${day}/${month}/${year}`;
-    }
-    return dStr;
-};
+    // ??? FIX DEFINITIVO (DD/MM/YYYY limpio)
+    const formatSafeDate = (dStr) => {
+        if (!dStr) return '';
+        const parts = String(dStr).split('-');
+        if (parts.length === 3) {
+            const [year, month, day] = parts;
+            return `${day}/${month}/${year}`;
+        }
+        return dStr;
+    };
 
-const dateStart = formatSafeDate(reportDateRange.start);
-const dateEnd = formatSafeDate(reportDateRange.end);
+    const dateStart = formatSafeDate(reportDateRange.start);
+    const dateEnd = formatSafeDate(reportDateRange.end);
 
-doc.text(`Periodo: ${dateStart} al ${dateEnd}`, 14, headerY);
+    doc.text(`Periodo: ${dateStart} al ${dateEnd}`, 14, headerY);
 
     doc.setFontSize(8);
     doc.setTextColor(...colors.lightText);
@@ -1940,7 +1953,7 @@ doc.text(`Periodo: ${dateStart} al ${dateEnd}`, 14, headerY);
     const ticketPromedioVES = totalTransacciones > 0 ? totalVES / totalTransacciones : 0;
 
     const cardWidth = 58;
-    const cardHeight = 32; 
+    const cardHeight = 32;
     const gap = 6;
 
     drawModernCard(
@@ -2002,8 +2015,8 @@ doc.text(`Periodo: ${dateStart} al ${dateEnd}`, 14, headerY);
         columnStyles: {
             0: { cellWidth: 35 },
             1: { halign: 'center' },
-            2: { fontStyle: 'bold', halign: 'right', textColor: colors.primary }, 
-            3: { halign: 'right', textColor: colors.darkText } 
+            2: { fontStyle: 'bold', halign: 'right', textColor: colors.primary },
+            3: { halign: 'right', textColor: colors.darkText }
         }
     });
 
@@ -2019,7 +2032,7 @@ doc.text(`Periodo: ${dateStart} al ${dateEnd}`, 14, headerY);
     autoTable(doc, {
         ...cleanTableStyles,
         startY: finalY,
-        head: [['Producto', 'Unidades', 'Ingreso (Ref)']], 
+        head: [['Producto', 'Unidades', 'Ingreso (Ref)']],
         headStyles: { ...cleanTableStyles.headStyles, fillColor: colors.secondary },
         // ?? APLICANDO SANITIZADOR AL PRODUCTO ESTRELLA
         body: (analyticsData.topProducts || []).slice(0, 10).map(row => [
@@ -2048,7 +2061,7 @@ doc.text(`Periodo: ${dateStart} al ${dateEnd}`, 14, headerY);
         head: [['Categoria', 'Participacion', 'Total (Ref)']],
         body: (analyticsData.salesByCategory || []).map(row => {
             const percentage = totalUSD > 0 ? (parseFloat(row.total_usd || 0) / totalUSD * 100).toFixed(1) : 0;
-            
+
             // ?? APLICANDO SANITIZADOR A LA CATEGOR¨ªA
             let catName = sanitizePDF(row.category || 'Sin Categoria');
             if (catName.toLowerCase().includes('categoria') || catName.toLowerCase().includes('categora')) {
@@ -2086,11 +2099,11 @@ doc.text(`Periodo: ${dateStart} al ${dateEnd}`, 14, headerY);
 // ?? 1. REPORTE DE REPOSICION Y STOCK CRITICO (BIMONETARIO / UX PRO / LEGAL)
 // =========================================================================
 export const printLowStockReportPDF = (allProducts, bcvRate, userIdentity = null) => {
-    
+
     // ?? 1. FILTRADO: Garantizamos precios y excluimos intangibles (Servicios)
     const lowStockProducts = allProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        return stock <= 10 && !p.is_service; 
+        return stock <= 10 && !p.is_service;
     });
 
     if (!lowStockProducts || lowStockProducts.length === 0) {
@@ -2103,7 +2116,7 @@ export const printLowStockReportPDF = (allProducts, bcvRate, userIdentity = null
         const catB = (b.category || '').toUpperCase();
         if (catA < catB) return -1;
         if (catA > catB) return 1;
-        
+
         const nameA = (a.name || '').toUpperCase();
         const nameB = (b.name || '').toUpperCase();
         return nameA.localeCompare(nameB);
@@ -2140,7 +2153,7 @@ export const printLowStockReportPDF = (allProducts, bcvRate, userIdentity = null
     doc.setFontSize(8.5);
     doc.setFont('helvetica', 'normal');
     doc.text("CONTROL DE QUIEBRE DE INVENTARIO Y REPOSICION", 14, 17);
-    
+
     // Sanitizamos la Razon Social
     const safeName = finalCompanyName.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     doc.text(`RIF: ${finalCompanyDocument}  |  Razon Social: ${safeName}`, 14, 23);
@@ -2183,10 +2196,10 @@ export const printLowStockReportPDF = (allProducts, bcvRate, userIdentity = null
             const stock = parseFloat(p.stock) || 0;
             const priceUsd = parseFloat(p.price_usd) || 0;
             const totalUSD = stock * priceUsd;
-            
+
             const priceBs = priceUsd * bcvRate;
             const totalBs = totalUSD * bcvRate;
-            
+
             // UX PRO: Normalizaci¨®n de la unidad de medida (Kilo -> KG)
             let unitMeasure = (p.unit_measure || 'UND').toUpperCase().trim();
             if (unitMeasure === 'KILO' || unitMeasure === 'KILOGRAMO') unitMeasure = 'KG';
@@ -2207,16 +2220,16 @@ export const printLowStockReportPDF = (allProducts, bcvRate, userIdentity = null
                 formatUSD(totalUSD)
             ];
         }),
-        styles: { fontSize: 7.5, cellPadding: 2 }, 
+        styles: { fontSize: 7.5, cellPadding: 2 },
         headStyles: { fillColor: colors.header, textColor: 255, fontStyle: 'bold', halign: 'center' },
         columnStyles: {
             0: { cellWidth: 20 },
             1: { cellWidth: 25 }, // Asignamos ancho fijo a la Categor¨ªa
             2: { cellWidth: 'auto' }, // La Descripci¨®n toma el espacio restante
             3: { halign: 'center', fontStyle: 'bold', textColor: colors.accent },
-            4: { halign: 'right' }, 
-            5: { halign: 'right', textColor: [0, 86, 179] }, 
-            6: { halign: 'right', fontStyle: 'bold' }, 
+            4: { halign: 'right' },
+            5: { halign: 'right', textColor: [0, 86, 179] },
+            6: { halign: 'right', fontStyle: 'bold' },
             7: { halign: 'right', fontStyle: 'bold', textColor: [0, 86, 179] }
         },
         alternateRowStyles: { fillColor: colors.bg }
@@ -2237,7 +2250,7 @@ export const printLowStockReportPDF = (allProducts, bcvRate, userIdentity = null
 // =========================================================================
 export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = null) => {
     const batchRows = [];
-    
+
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -2245,10 +2258,10 @@ export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = 
         if (prod.is_perishable && parseFloat(prod.stock) > 0 && prod.expiration_date) {
             const [year, month, day] = prod.expiration_date.split('-');
             const expDate = new Date(year, month - 1, day);
-            
+
             const diffTime = expDate.getTime() - today.getTime();
             const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-            
+
             let status = 'VIGENTE';
             if (diffDays < 0) status = 'VENCIDO';
             else if (diffDays <= 30) status = 'CRITICO';
@@ -2286,7 +2299,7 @@ export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = 
         const catB = (b.category || '').toUpperCase();
         if (catA < catB) return -1;
         if (catA > catB) return 1;
-        
+
         // 2. Si son de la misma categor¨ªa, el m¨¢s cr¨ªtico (FEFO) va primero
         if (a.days_left !== b.days_left) {
             return a.days_left - b.days_left;
@@ -2327,7 +2340,7 @@ export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = 
     doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
     doc.text("TRAZABILIDAD DE PRODUCTOS PERECEDEROS Y DISPOSICION SANITARIA", 14, 18);
-    
+
     // Sanitizar Raz¨®n Social
     const safeName = finalCompanyName.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     doc.text(`RIF: ${finalCompanyDocument}  |  Razon Social: ${safeName}`, 14, 25);
@@ -2344,11 +2357,11 @@ export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = 
         body: batchRows.map(r => {
             const valUSD = r.stock * r.cost_usd;
             const valVES = valUSD * bcvRate;
-            
+
             // Sanitizamos textos
             const cleanName = r.name ? r.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").substring(0, 35) : 'N/A';
             const cleanCat = r.category ? r.category.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : 'General';
-            
+
             // UX PRO: Agrupamos Estatus y D¨ªas en una sola columna para ganar espacio y limpieza
             let statusText = r.status === 'VENCIDO' ? 'VENCIDO' : `${r.status} (${r.days_left} dias)`;
 
@@ -2369,13 +2382,13 @@ export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = 
             0: { cellWidth: 20 },
             1: { cellWidth: 30 }, // Ancho estricto para Categor¨ªa
             2: { cellWidth: 'auto' }, // Descripci¨®n toma el resto
-            3: { halign: 'center', fontStyle: 'bold' }, 
-            4: { halign: 'center', fontStyle: 'bold' }, 
-            5: { halign: 'right', fontStyle: 'bold' }, 
-            6: { halign: 'right' }, 
-            7: { halign: 'right', fontStyle: 'bold', textColor: [0, 86, 179] } 
+            3: { halign: 'center', fontStyle: 'bold' },
+            4: { halign: 'center', fontStyle: 'bold' },
+            5: { halign: 'right', fontStyle: 'bold' },
+            6: { halign: 'right' },
+            7: { halign: 'right', fontStyle: 'bold', textColor: [0, 86, 179] }
         },
-        didParseCell: function(data) {
+        didParseCell: function (data) {
             // Sem¨¢foro visual en la nueva columna de Estatus (Index 4)
             if (data.column.index === 4 && data.section === 'body') {
                 const val = data.cell.raw;
@@ -2392,7 +2405,7 @@ export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = 
     doc.setFontSize(7.5);
     doc.setTextColor(100, 116, 139);
     doc.text("Base Legal: Normas de Buenas Practicas de Almacenamiento y Distribucion (SACS) y Providencia Administrativa 0071.", 14, finalY);
-    
+
     // ?? Agregamos la justificaci¨®n del ordenamiento en el footer
     doc.text("Principio Mixto aplicado: Agrupacion por rubro (Legal) y ordenamiento por fecha critica FEFO (Sanitario).", 14, finalY + 4);
 
@@ -2407,7 +2420,7 @@ export const printBatchExpirationReportPDF = (products, bcvRate, userIdentity = 
 // ?? 3. REPORTE DE CONCILIACI¨®N Y DESVIACIONES DE INVENTARIO (AUDITOR¨ªA / UX PRO)
 // =========================================================================
 export const printInventoryReconciliationPDF = (countedData, allProducts, bcvRate, userIdentity = null) => {
-    
+
     // 1. FILTRADO Y CRUCE MATEM¨¢TICO (Te¨®rico vs F¨ªsico)
     let reconciliationRows = [];
 
@@ -2419,7 +2432,7 @@ export const printInventoryReconciliationPDF = (countedData, allProducts, bcvRat
 
         const masterItem = allProducts.find(p => p.id === item.id) || item;
         const stockTeorico = parseFloat(masterItem.stock) || 0;
-        
+
         // Si el ¨ªtem viene de un conteo f¨ªsico interactivo, usar¨¢ item.physical_stock, de lo contrario asumimos el te¨®rico para an¨¢lisis
         const stockFisico = item.physical_stock !== undefined ? parseFloat(item.physical_stock) : stockTeorico;
         const diferencia = stockFisico - stockTeorico;
@@ -2497,7 +2510,7 @@ export const printInventoryReconciliationPDF = (countedData, allProducts, bcvRat
     doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
     doc.text("AUDITORIA FINANCIERA Y CONTROL DE MERMAS (TEORICO VS FISICO)", 14, 18);
-    
+
     const safeName = finalCompanyName.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     doc.text(`RIF: ${finalCompanyDocument}  |  Razon Social: ${safeName}`, 14, 25);
 
@@ -2539,7 +2552,7 @@ export const printInventoryReconciliationPDF = (countedData, allProducts, bcvRat
             7: { halign: 'right', fontStyle: 'bold' },
             8: { halign: 'right', fontStyle: 'bold', textColor: [0, 86, 179] }
         },
-        didParseCell: function(data) {
+        didParseCell: function (data) {
             // Pintar la columna de Estatus (Index 6) seg¨²n el resultado del cruce
             if (data.column.index === 6 && data.section === 'body') {
                 const val = data.cell.raw;
@@ -2568,7 +2581,7 @@ export const printInventoryReconciliationPDF = (countedData, allProducts, bcvRat
 export const printHistoricalAuditPDF = (auditData, userIdentity = null) => {
     const { header, details } = auditData;
     const brand = userIdentity ? { ...tenantConfig, ...userIdentity } : tenantConfig;
-    
+
     const doc = new jsPDF('l', 'mm', 'a4');
     const pageWidth = doc.internal.pageSize.width;
     const colors = { header: [30, 41, 59], accent: [225, 29, 72], green: [22, 163, 74], bg: [248, 250, 252] };
@@ -2578,7 +2591,7 @@ export const printHistoricalAuditPDF = (auditData, userIdentity = null) => {
     doc.setFontSize(15);
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
-    
+
     // ?? FIX UX: Textos sin tildes para evitar corrupci¨®n en jsPDF
     doc.text("COPIA FIEL: ACTA DE AUDITORIA DE INVENTARIO", 14, 12);
 
@@ -2586,7 +2599,7 @@ export const printHistoricalAuditPDF = (auditData, userIdentity = null) => {
     doc.setFont('helvetica', 'normal');
     // ?? FIX UX: "C¨®DIGO" a "CODIGO"
     doc.text(`CODIGO DE ACTA: ${header.audit_code} | RESPONSABLE: ${header.auditor_name.toUpperCase()}`, 14, 18);
-    
+
     const safeName = (brand.companyName || 'Empresa').normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     doc.text(`RIF: ${brand.companyDocument}  |  Razon Social: ${safeName}`, 14, 25);
 
@@ -2624,7 +2637,7 @@ export const printHistoricalAuditPDF = (auditData, userIdentity = null) => {
             5: { halign: 'center', fontStyle: 'bold' }, 6: { halign: 'center', fontStyle: 'bold' },
             7: { halign: 'right', fontStyle: 'bold' }, 8: { halign: 'right', fontStyle: 'bold', textColor: [0, 86, 179] }
         },
-        didParseCell: function(data) {
+        didParseCell: function (data) {
             if (data.column.index === 6 && data.section === 'body') {
                 const val = data.cell.raw;
                 if (val.includes('FALTANTE')) data.cell.styles.textColor = colors.accent;
@@ -2649,7 +2662,7 @@ export const printHistoricalAuditPDF = (auditData, userIdentity = null) => {
 export const printDeliveryGuidePDF = (deliveryData, saleData, tenantConfig, driverData) => {
     const doc = new jsPDF('p', 'mm', 'a5'); // Formato A5
     const pageWidth = doc.internal.pageSize.width;
-    
+
     const colors = { primary: [30, 41, 59], accent: [79, 70, 229], text: [71, 85, 105], bgLight: [248, 250, 252], alert: [220, 38, 38], success: [22, 163, 74] };
 
     // ?? DETERMINAR ESTATUS LOG¨ªSTICO
@@ -2666,7 +2679,7 @@ export const printDeliveryGuidePDF = (deliveryData, saleData, tenantConfig, driv
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(200, 200, 200);
     doc.text("DOCUMENTO LOGISTICO SIN VALIDEZ FISCAL PARA RESPALDO DE INVENTARIO", pageWidth / 2, 17, { align: 'center' });
-    
+
     const safeDocId = saleData.fiscal_invoice_number || saleData.correlativo_interno || saleData.sale_id || saleData.id || 'S/N';
     doc.setFillColor(255, 255, 255);
     doc.roundedRect(pageWidth / 2 - 20, 20, 40, 6, 1, 1, 'F');
@@ -2691,11 +2704,11 @@ export const printDeliveryGuidePDF = (deliveryData, saleData, tenantConfig, driv
     doc.setFont('helvetica', 'bold');
     doc.text("DESTINO (RECEPTOR)", 75, 36);
     doc.setFont('helvetica', 'normal');
-    
+
     const safeClientName = saleData.customer_name || saleData.client_name || 'Consumidor Final';
     const safeClientId = saleData.id_number || saleData.client_id || 'N/A';
     const safeClientPhone = saleData.customer_phone || saleData.phone || deliveryData.phone || deliveryData.client_phone || 'N/A';
-    
+
     doc.text(`Cliente: ${safeClientName.substring(0, 35)}`, 75, 41);
     doc.text(`CI/RIF: ${safeClientId}`, 75, 45);
     doc.text(`Telefono: ${safeClientPhone}`, 75, 49);
@@ -2703,7 +2716,7 @@ export const printDeliveryGuidePDF = (deliveryData, saleData, tenantConfig, driv
     // 4. DIRECCI¨®N
     doc.setFillColor(...colors.bgLight);
     doc.setDrawColor(226, 232, 240);
-    doc.roundedRect(10, 54, pageWidth - 20, 14, 2, 2, 'FD'); 
+    doc.roundedRect(10, 54, pageWidth - 20, 14, 2, 2, 'FD');
     doc.setFontSize(8);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(...colors.primary);
@@ -2725,17 +2738,17 @@ export const printDeliveryGuidePDF = (deliveryData, saleData, tenantConfig, driv
 
     // 6. TABLA UX PRO
     const rawItems = saleData.items_comprados ? saleData.items_comprados.split(', ') : [];
-    
+
     const tableBody = rawItems.map(item => {
         const cleanItem = item.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
         const match = cleanItem.match(/(.*)\s+\(([\d\.]+)\s*(?:UND|KG|LT)?\)$/i) || cleanItem.match(/(.*)\s+\(([\d\.]+)\)$/);
-        
+
         if (match) {
             const desc = match[1].trim();
             const qty = match[2].trim();
             return [`${qty} UND`, desc];
         }
-        return ["-", cleanItem]; 
+        return ["-", cleanItem];
     });
 
     autoTable(doc, {
@@ -2745,8 +2758,8 @@ export const printDeliveryGuidePDF = (deliveryData, saleData, tenantConfig, driv
         styles: { fontSize: 8, cellPadding: 3 },
         headStyles: { fillColor: colors.primary, textColor: 255, fontStyle: 'bold' },
         columnStyles: {
-            0: { halign: 'center', fontStyle: 'bold', cellWidth: 22 }, 
-            1: { halign: 'left' } 
+            0: { halign: 'center', fontStyle: 'bold', cellWidth: 22 },
+            1: { halign: 'left' }
         },
         alternateRowStyles: { fillColor: colors.bgLight },
         tableLineColor: 226, tableLineWidth: 0.1,
@@ -2776,18 +2789,18 @@ export const printDeliveryGuidePDF = (deliveryData, saleData, tenantConfig, driv
     // ?? 8. ETIQUETA UX PRO PARA DEVOLUCIONES / CANCELACIONES (Elegante y no invasiva)
     if (logisticStatus === 'DEVUELTO' || logisticStatus === 'CANCELADO') {
         const isCancel = logisticStatus === 'CANCELADO';
-        
+
         // Colores limpios: Fondo suave, borde s¨®lido
         doc.setFillColor(isCancel ? 254 : 255, isCancel ? 226 : 251, isCancel ? 226 : 235); // bg-rose-100 / bg-amber-100
         doc.setDrawColor(isCancel ? 220 : 217, isCancel ? 38 : 119, isCancel ? 38 : 6); // border-rose-600 / border-amber-600
         doc.setLineWidth(0.5);
         doc.roundedRect(10, finalY, pageWidth - 20, 10, 2, 2, 'FD');
-        
+
         doc.setFontSize(9);
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(isCancel ? 220 : 217, isCancel ? 38 : 119, isCancel ? 38 : 6);
         doc.text(`ARCHIVADO: TICKET ${logisticStatus}`, pageWidth / 2, finalY + 6.5, { align: 'center' });
-        
+
         finalY += 14;
     }
 
@@ -2857,10 +2870,10 @@ export const printDailyManifestPDF = (deliveries, tenantConfig) => {
         const driver = deliveryInfo.driver_name || 'POR ASIGNAR';
         const client = (order.customer_name || 'Consumidor Final').substring(0, 32);
         const status = (deliveryInfo.status || 'PENDIENTE').replace('_', ' ');
-        
+
         // ?? FIX UX: Ahora muestra el monto incluso si ya est¨¢ pagado para control del administrador
-        const paymentAction = isPendingPayment 
-            ? `COBRAR: Ref ${amount.toFixed(2)}` 
+        const paymentAction = isPendingPayment
+            ? `COBRAR: Ref ${amount.toFixed(2)}`
             : `PRE-PAGADO (Ref ${amount.toFixed(2)})`;
 
         return [
@@ -2886,7 +2899,7 @@ export const printDailyManifestPDF = (deliveries, tenantConfig) => {
             3: { cellWidth: 25 },
             4: { fontStyle: 'bold', halign: 'right' } // Contabilidad: Montos siempre alineados a la derecha
         },
-        didParseCell: function(data) {
+        didParseCell: function (data) {
             if (data.column.index === 4 && data.section === 'body') {
                 const val = data.cell.raw;
                 if (val.includes('COBRAR')) data.cell.styles.textColor = colors.alert;
@@ -2943,18 +2956,18 @@ export const printDailyManifestPDF = (deliveries, tenantConfig) => {
 // ?? NUEVO: REPORTE GERENCIAL DE LOG¨ªSTICA Y DESPACHOS (PROVIDENCIA 0071)
 // ============================================================================
 export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, tenantConfig) => {
-    const doc = new jsPDF('l', 'mm', 'a4'); 
+    const doc = new jsPDF('l', 'mm', 'a4');
     const pageWidth = doc.internal.pageSize.width;
-    
+
     // ?? PALETA DE COLORES NATIVA
-    const colors = { 
-        primary: [30, 41, 59],     
-        accent: [0, 86, 179],      
-        text: [71, 85, 105],       
-        bgLight: [248, 250, 252],  
-        success: [16, 185, 129],   
-        alert: [245, 158, 11],     
-        danger: [239, 68, 68]      
+    const colors = {
+        primary: [30, 41, 59],
+        accent: [0, 86, 179],
+        text: [71, 85, 105],
+        bgLight: [248, 250, 252],
+        success: [16, 185, 129],
+        alert: [245, 158, 11],
+        danger: [239, 68, 68]
     };
 
     const filteredData = historyData.filter(order => {
@@ -2969,17 +2982,17 @@ export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, t
     // 2. CABECERA DEL REPORTE
     doc.setFillColor(...colors.primary);
     doc.rect(0, 0, pageWidth, 30, 'F');
-    
+
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(16);
     doc.text("REPORTE GERENCIAL DE LOGISTICA Y DESPACHOS", 14, 16);
-    
+
     doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
     const safeName = (tenantConfig.companyName || 'Empresa').normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     doc.text(`${safeName} | RIF: ${tenantConfig.companyDocument || 'J-00000000-0'}`, 14, 22);
-    
+
     doc.setFontSize(10);
     doc.setFont('helvetica', 'bold');
     doc.text(`PERIODO AUDITADO`, pageWidth - 14, 16, { align: 'right' });
@@ -2990,19 +3003,19 @@ export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, t
     // 3. PROCESAMIENTO MATEM¨¢TICO (Desglose de Ingresos y Liquidaci¨®n)
     let totalEntregados = 0, totalDevueltos = 0, totalCancelados = 0;
     let sumaTotalUSD = 0, sumaTotalVES = 0;
-    let sumaDeliveryUSD = 0;   
-    let sumaMercanciaUSD = 0;  
+    let sumaDeliveryUSD = 0;
+    let sumaMercanciaUSD = 0;
 
     // ?? UX PRO: Objeto agrupador para la liquidaci¨®n de motorizados
     const driverStats = {};
 
     const tableBody = filteredData.map(order => {
         const dateObj = new Date(order.created_at);
-        const timeString = dateObj.toLocaleTimeString('es-VE', {hour: '2-digit', minute:'2-digit', hour12: true}).replace(/\./g, '').toUpperCase();
+        const timeString = dateObj.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', hour12: true }).replace(/\./g, '').toUpperCase();
         const fechaHora = `${dateObj.toLocaleDateString('es-VE')} ${timeString}`;
-        
+
         const safeSaleId = order.sale_id || order.id || 'S/N';
-        
+
         // ??? UX PRO: Estandarizaci¨®n de nomenclaturas pendientes
         let status = order.delivery_info?.status || 'ENTREGADO';
         if (status === 'PREPARANDO' || status === 'EN RUTA') {
@@ -3012,7 +3025,7 @@ export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, t
         const driverName = order.delivery_info?.driver_name || 'Desconocido';
         const customerName = (order.customer_name || order.full_name || 'Consumidor Final').substring(0, 25);
         const address = (order.delivery_info?.address || 'Sin especificar').substring(0, 35);
-        
+
         const totalUSD = parseFloat(order.total_usd || 0);
         const totalVES = parseFloat(order.total_ves || 0);
 
@@ -3020,10 +3033,10 @@ export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, t
         const deliveryFee = parseFloat(order.delivery_fee || order.delivery_info?.fee || order.delivery_info?.tarifa || 0);
         const mercanciaUSD = totalUSD - deliveryFee;
 
-        if (status === 'ENTREGADO') { 
-            totalEntregados++; 
-            sumaTotalUSD += totalUSD; 
-            sumaTotalVES += totalVES; 
+        if (status === 'ENTREGADO') {
+            totalEntregados++;
+            sumaTotalUSD += totalUSD;
+            sumaTotalVES += totalVES;
             sumaDeliveryUSD += deliveryFee;
             sumaMercanciaUSD += mercanciaUSD;
 
@@ -3060,11 +3073,11 @@ export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, t
             0: { cellWidth: 32 },
             1: { cellWidth: 18, fontStyle: 'bold' },
             // ??? UX PRO: Ampliado a 28 para evitar salto de l¨ªnea en "PENDIENTE"
-            2: { cellWidth: 28, fontStyle: 'bold' }, 
+            2: { cellWidth: 28, fontStyle: 'bold' },
             3: { cellWidth: 35 },
             // ??? UX PRO: Reducido a 39 para balancear el ancho
-            4: { cellWidth: 39 }, 
-            5: { cellWidth: 'auto' }, 
+            4: { cellWidth: 39 },
+            5: { cellWidth: 'auto' },
             6: { cellWidth: 22, halign: 'right', fontStyle: 'bold' },
             7: { cellWidth: 25, halign: 'right', textColor: 100 }
         },
@@ -3080,7 +3093,7 @@ export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, t
 
     // 5. RESUMEN GERENCIAL GENERAL
     let finalY = doc.lastAutoTable.finalY + 10;
-    
+
     if (finalY > doc.internal.pageSize.height - 70) {
         doc.addPage();
         finalY = 20;
@@ -3099,7 +3112,7 @@ export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, t
     doc.text(`Total Entregados: ${totalEntregados}`, 18, finalY + 13);
     doc.text(`Total Devueltos: ${totalDevueltos}`, 18, finalY + 18);
     doc.text(`Total Cancelados: ${totalCancelados}`, 18, finalY + 23);
-    
+
     doc.setFontSize(10);
     doc.text(`Recaudacion Mercancia:`, pageWidth - 55, finalY + 13, { align: 'right' });
     doc.text(`Recaudacion Fletes (Delivery):`, pageWidth - 55, finalY + 18, { align: 'right' });
@@ -3109,7 +3122,7 @@ export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, t
 
     doc.setFontSize(12);
     doc.text(`TOTAL GENERAL:`, pageWidth - 55, finalY + 24, { align: 'right' });
-    doc.setTextColor(...colors.success); 
+    doc.setTextColor(...colors.success);
     doc.text(`Ref ${sumaTotalUSD.toFixed(2)}`, pageWidth - 20, finalY + 24, { align: 'right' });
 
     // ?? 6. NUEVA TABLA: ANEXO DE LIQUIDACI¨®N DE MOTORIZADOS
@@ -3124,15 +3137,15 @@ export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, t
 
     if (driverTableBody.length > 0) {
         autoTable(doc, {
-            startY: finalY + 35, 
+            startY: finalY + 35,
             head: [['LIQUIDACION POR MOTORIZADO', 'VOLUMEN DE VIAJES', 'TOTAL FLETES GENERADOS']],
             body: driverTableBody,
             styles: { fontSize: 8, cellPadding: 4, font: 'helvetica' },
-            headStyles: { fillColor: colors.primary, textColor: 255, fontStyle: 'bold' }, 
+            headStyles: { fillColor: colors.primary, textColor: 255, fontStyle: 'bold' },
             columnStyles: {
-                0: { cellWidth: 80, fontStyle: 'bold', textColor: colors.primary }, 
-                1: { cellWidth: 50, halign: 'center' }, 
-                2: { cellWidth: 50, halign: 'right', fontStyle: 'bold', textColor: colors.success } 
+                0: { cellWidth: 80, fontStyle: 'bold', textColor: colors.primary },
+                1: { cellWidth: 50, halign: 'center' },
+                2: { cellWidth: 50, halign: 'right', fontStyle: 'bold', textColor: colors.success }
             },
             alternateRowStyles: { fillColor: colors.bgLight },
             margin: { left: 14 }
@@ -3159,9 +3172,9 @@ export const printDeliveryManagerReportPDF = (dateRange, historyData, bcvRate, t
 export const printDirectoryReportPDF = (directoryData, filterType, tenantConfig) => {
     const doc = new jsPDF('p', 'mm', 'a4'); // Formato Vertical (Portrait)
     const pageWidth = doc.internal.pageSize.width;
-    
+
     // ?? PALETA DE COLORES CORPORATIVA
-    const colors = { 
+    const colors = {
         primary: [30, 41, 59],     // Slate 800
         text: [71, 85, 105],       // Slate 500
         bgLight: [248, 250, 252],  // Slate 50
@@ -3179,17 +3192,17 @@ export const printDirectoryReportPDF = (directoryData, filterType, tenantConfig)
     // CABECERA DEL REPORTE
     doc.setFillColor(...colors.primary);
     doc.rect(0, 0, pageWidth, 30, 'F');
-    
+
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(16);
     doc.text("DIRECTORIO MAESTRO DE TERCEROS", 14, 16);
-    
+
     doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
     const safeName = (tenantConfig.companyName || 'Empresa').normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     doc.text(`${safeName} | RIF: ${tenantConfig.companyDocument || 'J-00000000-0'}`, 14, 22);
-    
+
     doc.setFontSize(10);
     doc.setFont('helvetica', 'bold');
     doc.text(`FILTRO APLICADO`, pageWidth - 14, 16, { align: 'right' });
@@ -3212,7 +3225,7 @@ export const printDirectoryReportPDF = (directoryData, filterType, tenantConfig)
         else if (type === 'PROVEEDOR') contProveedores++;
         else if (type === 'TRANSPORTE') contTransporte++;
 
-        return [ id, type, name, docNumber, phone, status ];
+        return [id, type, name, docNumber, phone, status];
     });
 
     // DIBUJAR LA TABLA
@@ -3225,7 +3238,7 @@ export const printDirectoryReportPDF = (directoryData, filterType, tenantConfig)
         columnStyles: {
             0: { cellWidth: 15, fontStyle: 'bold' },
             1: { cellWidth: 32, fontStyle: 'bold' }, // ?? Ajuste: De 25 a 32 para evitar el salto de l¨ªnea en TRANSPORTE
-            2: { cellWidth: 'auto' }, 
+            2: { cellWidth: 'auto' },
             3: { cellWidth: 30 },
             4: { cellWidth: 30 },
             5: { cellWidth: 20, halign: 'center', fontStyle: 'bold' }
@@ -3263,7 +3276,7 @@ export const printDirectoryReportPDF = (directoryData, filterType, tenantConfig)
     doc.text(`Clientes: ${contClientes}`, 18, finalY + 14);
     doc.text(`Proveedores: ${contProveedores}`, 65, finalY + 14);
     doc.text(`Transporte: ${contTransporte}`, 115, finalY + 14);
-    
+
     doc.setFontSize(10);
     doc.setFont('helvetica', 'bold');
     doc.text(`TOTAL REGISTROS: ${directoryData.length}`, pageWidth - 20, finalY + 14, { align: 'right' });
@@ -3298,11 +3311,11 @@ export const printCategorySalesAnalyticsPDF = (analyticsData, reportDateRange, b
     const pageWidth = doc.internal.pageSize.width;
 
     const colors = {
-        primary: [30, 41, 59],     
-        secondary: [0, 86, 179],   
-        darkText: [30, 41, 59],   
-        lightText: [100, 116, 139], 
-        bgLight: [248, 250, 252],  
+        primary: [30, 41, 59],
+        secondary: [0, 86, 179],
+        darkText: [30, 41, 59],
+        lightText: [100, 116, 139],
+        bgLight: [248, 250, 252],
         border: [226, 232, 240],
         success: [16, 185, 129]
     };
@@ -3354,7 +3367,7 @@ export const printCategorySalesAnalyticsPDF = (analyticsData, reportDateRange, b
         const totalUSD = parseFloat(row.total_usd || 0);
         const totalVES = totalUSD * bcvRate;
         const percentage = totalUSDGeneral > 0 ? ((totalUSD / totalUSDGeneral) * 100).toFixed(1) : 0;
-        
+
         // ?? APLICANDO SANITIZADOR A LA CATEGOR¨ªA
         let catName = sanitizePDF(row.category || 'Sin Categoria');
         if (catName.toLowerCase().includes('categoria') || catName.toLowerCase().includes('categora')) {
@@ -3388,7 +3401,7 @@ export const printCategorySalesAnalyticsPDF = (analyticsData, reportDateRange, b
             2: { halign: 'right' },
             3: { halign: 'right', fontStyle: 'bold', textColor: colors.secondary }
         },
-        didParseCell: function(data) {
+        didParseCell: function (data) {
             if (data.section === 'body' && data.row.index === catBody.length - 1) {
                 data.cell.styles.fontStyle = 'bold';
                 data.cell.styles.fillColor = [226, 232, 240];
@@ -3439,7 +3452,7 @@ export const printCategorySalesAnalyticsPDF = (analyticsData, reportDateRange, b
             2: { halign: 'right' },
             3: { halign: 'right', fontStyle: 'bold', textColor: colors.success }
         },
-        didParseCell: function(data) {
+        didParseCell: function (data) {
             if (data.section === 'body' && data.row.index === prodBody.length - 1) {
                 data.cell.styles.fontStyle = 'bold';
                 data.cell.styles.fillColor = [226, 232, 240];

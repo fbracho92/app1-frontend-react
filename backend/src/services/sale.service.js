@@ -151,6 +151,12 @@ const createSale = async (data, empresaId) => {
             : 0.03;
         const IGTF_RATE = parsedIgtf === 0.03 ? 0.03 : 0;
 
+        // 🛡️ REGLA FISCAL SENIAT (COMERCIO EXENTO 0%): Toda la venta pasa automáticamente a Exento
+        if (IVA_RATE === 0) {
+            subtotalExemptUsd += subtotalTaxableUsd;
+            subtotalTaxableUsd = 0;
+        }
+
         const discountUsd = discount ? parseFloat(discount) : 0;
 
         // 🛡️ CORRECCIÓN CRÍTICA: Prorrateo del descuento sobre las bases
