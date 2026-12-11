@@ -142,7 +142,9 @@ export const SaasService = {
     // 🚨 NUEVO: Servicio para actualizar la personalización del inquilino
     updateTenant: (id, data) => apiClient.put(`/master/tenants/${id}`, data),
     
-    // 🚨 NUEVOS SERVICIOS FINANCIEROS SAAS
+    // 🚨 NUEVOS SERVICIOS FINANCIEROS Y AUDITORÍA SAAS
     getAllInvoices: () => apiClient.get('/master/invoices'),
-    registerPayment: (invoiceId, data) => apiClient.post(`/master/invoices/${invoiceId}/pay`, data)
+    createInvoice: (data) => apiClient.post('/master/invoices', data),
+    registerPayment: (invoiceId, data) => apiClient.post(`/master/invoices/${invoiceId}/pay`, data),
+    getAuditLogs: () => apiClient.get('/master/audit-logs')
 };

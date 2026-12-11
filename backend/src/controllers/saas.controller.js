@@ -1,26 +1,34 @@
 // backend/src/controllers/saas.controller.js
 const pool = require('../config/db');
 const bcrypt = require('bcryptjs');
+const { getRate } = require('../utils/bcvState');
+const { auditLog } = require('../utils/logger');
 
 // 🛡️ BARRERA ABSOLUTA: Solo la Empresa Matriz (BMS Digital - ID 1) Y el Usuario Creador (ID 1)
 const isSuperAdmin = (req) => {
     return req.user && req.user.empresa_id === 1 && req.user.id === 1;
 };
 
-// 1. Obtener todas las empresas y sus estatus (ACTUALIZADO PARA MODO EDICIÓN)
+// 1. Obtener todas las empresas, estatus y telemetría operativa en vivo
 const getAllTenants = async (req, res) => {
     if (!isSuperAdmin(req)) return res.status(403).json({ error: 'Acceso denegado. Exclusivo para BMS Digital.' });
 
     try {
-        // 🚨 Unimos la Vista de Estatus con la tabla empresas para traer la configuración visual completa
         const result = await pool.query(`
-            SELECT v.*, e.telefono, e.direccion, e.logo_url, e.config_fiscal 
+            SELECT v.*, e.telefono, e.direccion, e.logo_url, e.config_fiscal,
+                   (SELECT COUNT(*)::int FROM users u WHERE u.empresa_id = e.id) AS total_users,
+                   (SELECT COUNT(*)::int FROM cash_registers cr WHERE cr.empresa_id = e.id AND cr.is_active = TRUE) AS total_registers,
+                   (SELECT COUNT(*)::int FROM products p WHERE p.empresa_id = e.id AND p.status = 'ACTIVE') AS total_products,
+                   (SELECT COUNT(*)::int FROM sales s WHERE s.empresa_id = e.id AND s.status != 'ANULADO' AND s.created_at >= NOW() - INTERVAL '30 days') AS sales_30d,
+                   (SELECT COALESCE(SUM(s.total_usd), 0)::numeric(12,2) FROM sales s WHERE s.empresa_id = e.id AND s.status != 'ANULADO' AND s.created_at >= NOW() - INTERVAL '30 days') AS volume_30d_usd,
+                   (SELECT MAX(s.created_at) FROM sales s WHERE s.empresa_id = e.id) AS last_sale_at
             FROM vista_empresas_estatus v
             JOIN empresas e ON v.id = e.id
             ORDER BY v.id ASC
         `);
         res.json(result.rows);
     } catch (error) {
+        console.error('Error obteniendo inquilinos:', error);
         res.status(500).json({ error: 'Error obteniendo los inquilinos.' });
     }
 };
@@ -29,35 +37,30 @@ const getAllTenants = async (req, res) => {
 const createTenant = async (req, res) => {
     if (!isSuperAdmin(req)) return res.status(403).json({ error: 'Acceso denegado.' });
 
-    // 🚨 Extraemos los nuevos campos: logo_url y config_fiscal
-    const { 
-        nombre_empresa, rif, telefono, direccion, 
+    const {
+        nombre_empresa, rif, telefono, direccion,
         admin_username, admin_password, admin_email, meses_licencia,
-        logo_url, config_fiscal 
+        logo_url, config_fiscal
     } = req.body;
-    
+
     const client = await pool.connect();
 
     try {
         await client.query('BEGIN');
 
-        // A. Crear la Empresa y asignarle el tiempo de licencia
-        const meses = parseInt(meses_licencia) || 1;
-        
-        // 🚨 Inyectamos el logo y la configuración fiscal (JSONB) en la base de datos
+        const meses = Math.max(1, parseInt(meses_licencia, 10) || 1);
+
         const insertEmpresa = await client.query(`
-            INSERT INTO empresas (nombre, rif, telefono, direccion, licencia_expira_el, logo_url, config_fiscal) 
-            VALUES ($1, $2, $3, $4, NOW() + INTERVAL '${meses} months', $5, $6) 
+            INSERT INTO empresas (nombre, rif, telefono, direccion, licencia_expira_el, logo_url, config_fiscal)
+            VALUES ($1, $2, $3, $4, NOW() + ($5 * INTERVAL '1 month'), $6, $7)
             RETURNING id, nombre
-        `, [nombre_empresa, rif, telefono, direccion, logo_url || null, config_fiscal ? JSON.stringify(config_fiscal) : '{}']);
+        `, [nombre_empresa, rif, telefono, direccion, meses, logo_url || null, config_fiscal ? JSON.stringify(config_fiscal) : '{}']);
 
         const newEmpresaId = insertEmpresa.rows[0].id;
 
-        // B. Crear el Rol de Administrador si no lo tenemos en memoria, lo buscamos
         const roleRes = await client.query("SELECT id FROM roles WHERE name = 'ADMINISTRADOR' LIMIT 1");
         const adminRoleId = roleRes.rows[0].id;
 
-        // C. Crear el usuario Administrador del nuevo cliente
         const salt = await bcrypt.genSalt(10);
         const password_hash = await bcrypt.hash(admin_password, salt);
 
@@ -66,18 +69,14 @@ const createTenant = async (req, res) => {
             VALUES ($1, $2, $3, $4, $5, $6)
         `, [admin_username, password_hash, `Admin ${nombre_empresa}`, admin_email, adminRoleId, newEmpresaId]);
 
-        // D. Crear la Caja Principal para este nuevo cliente
         await client.query(`
             INSERT INTO cash_registers (name, serie, margin_top, is_active, empresa_id)
             VALUES ('Caja Principal', 'A', 45, true, $1) RETURNING id
         `, [newEmpresaId]);
 
-        // E. 🚀 FASE 3: Crear secuencias maestras por EMPRESA y PREFIJO (Sin asociar al register_id)
         const secuencias = ['FACTURA', 'FORMA_LIBRE', 'NOTA_CREDITO', 'NOTA_DEBITO', 'NOTA_ENTREGA'];
-        
         for (const tipo of secuencias) {
-            let prefijo = tipo === 'FACTURA' ? 'A' : (tipo === 'FORMA_LIBRE' ? 'FL-A' : (tipo.includes('CREDITO') ? 'NC-A' : (tipo.includes('DEBITO') ? 'ND-A' : 'NE-A')));
-            
+            const prefijo = tipo === 'FACTURA' ? 'A' : (tipo === 'FORMA_LIBRE' ? 'FL-A' : (tipo.includes('CREDITO') ? 'NC-A' : (tipo.includes('DEBITO') ? 'ND-A' : 'NE-A')));
             await client.query(`
                 INSERT INTO document_sequences (document_type, prefix, current_number, is_active, empresa_id)
                 VALUES ($1, $2, 0, TRUE, $3)
@@ -86,8 +85,19 @@ const createTenant = async (req, res) => {
         }
 
         await client.query('COMMIT');
-        res.status(201).json({ success: true, message: `Empresa ${nombre_empresa} creada con éxito y lista para operar.`, empresa_id: newEmpresaId });
 
+        await auditLog(
+            req.user.id,
+            req.user.full_name || req.user.username || 'SuperAdmin',
+            'SAAS_CREATE_TENANT',
+            'SAAS_MASTER',
+            `Alta de inquilino #${newEmpresaId}: ${nombre_empresa} (${rif}) - ${meses} mes(es)`,
+            null,
+            { empresa_id: newEmpresaId, nombre_empresa, rif, meses },
+            req
+        );
+
+        res.status(201).json({ success: true, message: `Empresa ${nombre_empresa} creada con éxito y lista para operar.`, empresa_id: newEmpresaId });
     } catch (error) {
         await client.query('ROLLBACK');
         console.error('Error creando inquilino:', error);
@@ -98,28 +108,40 @@ const createTenant = async (req, res) => {
     }
 };
 
-// 3. Renovar Licencia (Añadir tiempo)
+// 3. Renovar Licencia (Añadir tiempo de forma segura)
 const renewLicense = async (req, res) => {
     if (!isSuperAdmin(req)) return res.status(403).json({ error: 'Acceso denegado.' });
     const { id } = req.params;
     const { meses_adicionales } = req.body;
 
     try {
-        const meses = parseInt(meses_adicionales) || 1;
-        // Si ya estaba expirada, suma desde hoy. Si no, suma desde su fecha de corte actual
+        const meses = Math.max(1, parseInt(meses_adicionales, 10) || 1);
         const result = await pool.query(`
-            UPDATE empresas 
-            SET licencia_expira_el = CASE 
-                WHEN licencia_expira_el < NOW() THEN NOW() + INTERVAL '${meses} months'
-                ELSE licencia_expira_el + INTERVAL '${meses} months'
+            UPDATE empresas
+            SET licencia_expira_el = CASE
+                WHEN licencia_expira_el < NOW() THEN NOW() + ($1 * INTERVAL '1 month')
+                ELSE licencia_expira_el + ($1 * INTERVAL '1 month')
             END,
             suspendido_manualmente = FALSE
-            WHERE id = $1 RETURNING id, nombre, licencia_expira_el
-        `, [id]);
+            WHERE id = $2 RETURNING id, nombre, licencia_expira_el
+        `, [meses, id]);
 
         if (result.rows.length === 0) return res.status(404).json({ error: 'Empresa no encontrada.' });
+
+        await auditLog(
+            req.user.id,
+            req.user.full_name || req.user.username || 'SuperAdmin',
+            'SAAS_RENEW_LICENSE',
+            'SAAS_MASTER',
+            `Renovación de licencia para ${result.rows[0].nombre} (#${id}): +${meses} mes(es)`,
+            null,
+            { empresa_id: id, meses, nueva_fecha: result.rows[0].licencia_expira_el },
+            req
+        );
+
         res.json({ success: true, message: 'Licencia renovada correctamente.', data: result.rows[0] });
     } catch (error) {
+        console.error('Error renovando licencia:', error);
         res.status(500).json({ error: 'Error renovando licencia.' });
     }
 };
@@ -128,22 +150,36 @@ const renewLicense = async (req, res) => {
 const toggleSuspension = async (req, res) => {
     if (!isSuperAdmin(req)) return res.status(403).json({ error: 'Acceso denegado.' });
     const { id } = req.params;
-    const { suspender } = req.body; // boolean
+    const { suspender } = req.body;
 
     try {
-        if (parseInt(id) === 1) return res.status(400).json({ error: 'No puedes suspender la cuenta maestra de BMS Digital.' });
+        if (parseInt(id, 10) === 1) return res.status(400).json({ error: 'No puedes suspender la cuenta maestra de BMS Digital.' });
 
         const result = await pool.query(`
             UPDATE empresas SET suspendido_manualmente = $1 WHERE id = $2 RETURNING nombre, suspendido_manualmente
-        `, [suspender, id]);
+        `, [!!suspender, id]);
+
+        if (result.rows.length === 0) return res.status(404).json({ error: 'Empresa no encontrada.' });
+
+        await auditLog(
+            req.user.id,
+            req.user.full_name || req.user.username || 'SuperAdmin',
+            suspender ? 'SAAS_KILL_SWITCH_ON' : 'SAAS_KILL_SWITCH_OFF',
+            'SAAS_MASTER',
+            `${suspender ? 'Suspensión manual' : 'Reactivación'} de ${result.rows[0].nombre} (#${id})`,
+            null,
+            { empresa_id: id, suspendido: !!suspender },
+            req
+        );
 
         res.json({ success: true, message: suspender ? 'Empresa SUSPENDIDA con éxito.' : 'Empresa REACTIVADA con éxito.', data: result.rows[0] });
     } catch (error) {
+        console.error('Error en Kill-Switch:', error);
         res.status(500).json({ error: 'Error al cambiar estatus de suspensión.' });
     }
 };
 
-// 5. NUEVO: Actualizar Empresa Existente (Editar Modo Dios)
+// 5. Actualizar Empresa Existente (Merge JSONB seguro)
 const updateTenant = async (req, res) => {
     if (!isSuperAdmin(req)) return res.status(403).json({ error: 'Acceso denegado.' });
     const { id } = req.params;
@@ -151,7 +187,7 @@ const updateTenant = async (req, res) => {
 
     try {
         const result = await pool.query(`
-            UPDATE empresas 
+            UPDATE empresas
             SET nombre = $1,
                 rif = $2,
                 telefono = $3,
@@ -160,8 +196,20 @@ const updateTenant = async (req, res) => {
                 config_fiscal = COALESCE(config_fiscal, '{}'::jsonb) || $6::jsonb
             WHERE id = $7 RETURNING *
         `, [nombre_empresa, rif, telefono, direccion, logo_url || null, config_fiscal ? JSON.stringify(config_fiscal) : '{}', id]);
-        
+
         if (result.rows.length === 0) return res.status(404).json({ error: 'Empresa no encontrada.' });
+
+        await auditLog(
+            req.user.id,
+            req.user.full_name || req.user.username || 'SuperAdmin',
+            'SAAS_UPDATE_TENANT',
+            'SAAS_MASTER',
+            `Actualización de configuración para ${nombre_empresa} (#${id})`,
+            null,
+            { empresa_id: id, config_fiscal },
+            req
+        );
+
         res.json({ success: true, data: result.rows[0] });
     } catch (error) {
         console.error('Error actualizando inquilino:', error);
@@ -169,16 +217,28 @@ const updateTenant = async (req, res) => {
     }
 };
 
-// 6. Obtener todas las facturas SaaS (Panel de Cobranza)
+// 6. Obtener todas las facturas SaaS con datos del cliente y referencia de pago
 const getAllInvoices = async (req, res) => {
     if (!isSuperAdmin(req)) return res.status(403).json({ error: 'Acceso denegado.' });
 
     try {
         const result = await pool.query(`
-            SELECT i.*, e.nombre as empresa 
+            SELECT i.*,
+                   e.nombre AS empresa,
+                   e.rif AS empresa_rif,
+                   e.telefono AS empresa_telefono,
+                   p.payment_method AS last_payment_method,
+                   p.reference_number AS last_payment_reference
             FROM saas_invoices i
             JOIN empresas e ON i.empresa_id = e.id
-            ORDER BY i.due_date DESC
+            LEFT JOIN LATERAL (
+                SELECT payment_method, reference_number
+                FROM saas_payments sp
+                WHERE sp.invoice_id = i.id
+                ORDER BY sp.id DESC
+                LIMIT 1
+            ) p ON TRUE
+            ORDER BY i.due_date DESC, i.id DESC
         `);
         res.json(result.rows);
     } catch (error) {
@@ -187,7 +247,51 @@ const getAllInvoices = async (req, res) => {
     }
 };
 
-// 7. Registrar Pago, Liquidar Factura y Extender Licencia Automáticamente
+// 7. Emitir Factura Manual desde el Panel Maestro (sin esperar al Cron)
+const createManualInvoice = async (req, res) => {
+    if (!isSuperAdmin(req)) return res.status(403).json({ error: 'Acceso denegado.' });
+    const { empresa_id, amount_usd, due_days } = req.body;
+
+    try {
+        const empId = parseInt(empresa_id, 10);
+        const amtUsd = parseFloat(amount_usd);
+        if (!empId || isNaN(amtUsd) || amtUsd <= 0) {
+            return res.status(400).json({ error: 'Debe seleccionar una empresa y un monto USD válido.' });
+        }
+
+        const empCheck = await pool.query('SELECT id, nombre FROM empresas WHERE id = $1', [empId]);
+        if (empCheck.rows.length === 0) return res.status(404).json({ error: 'Empresa no encontrada.' });
+
+        const currentRate = parseFloat(getRate()) || 40;
+        const amtVes = parseFloat((amtUsd * currentRate).toFixed(2));
+        const days = Math.max(0, parseInt(due_days, 10) || 5);
+        const controlNumber = `BMS-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
+
+        const insertRes = await pool.query(`
+            INSERT INTO saas_invoices (empresa_id, control_number, amount_usd, amount_ves, due_date, status)
+            VALUES ($1, $2, $3, $4, NOW() + ($5 * INTERVAL '1 day'), 'PENDIENTE')
+            RETURNING *
+        `, [empId, controlNumber, amtUsd.toFixed(2), amtVes.toFixed(2), days]);
+
+        await auditLog(
+            req.user.id,
+            req.user.full_name || req.user.username || 'SuperAdmin',
+            'SAAS_CREATE_INVOICE',
+            'SAAS_MASTER',
+            `Emisión manual de factura ${controlNumber} para ${empCheck.rows[0].nombre} por $${amtUsd.toFixed(2)}`,
+            null,
+            { invoice_id: insertRes.rows[0].id, empresa_id: empId, amount_usd: amtUsd, rate: currentRate },
+            req
+        );
+
+        res.status(201).json({ success: true, message: 'Factura emitida con éxito.', data: insertRes.rows[0] });
+    } catch (error) {
+        console.error('Error creando factura manual SaaS:', error);
+        res.status(500).json({ error: 'No se pudo emitir la factura manual.' });
+    }
+};
+
+// 8. Registrar Pago, Liquidar Factura (a tasa BCV real) y Extender Licencia Automáticamente
 const registerPayment = async (req, res) => {
     if (!isSuperAdmin(req)) return res.status(403).json({ error: 'Acceso denegado.' });
     const { invoiceId } = req.params;
@@ -197,9 +301,11 @@ const registerPayment = async (req, res) => {
     try {
         await client.query('BEGIN');
 
-        // A. Buscar la factura y el empresa_id asociado
         const invQuery = await client.query(`
-            SELECT empresa_id, amount_usd, status FROM saas_invoices WHERE id = $1
+            SELECT i.empresa_id, i.amount_usd, i.status, i.control_number, e.nombre AS empresa_nombre
+            FROM saas_invoices i
+            JOIN empresas e ON i.empresa_id = e.id
+            WHERE i.id = $1
         `, [invoiceId]);
 
         if (invQuery.rows.length === 0) {
@@ -214,24 +320,22 @@ const registerPayment = async (req, res) => {
         }
 
         const empresaId = invoice.empresa_id;
-        const paidUsd = parseFloat(amount_paid_usd) || invoice.amount_usd;
-        const paidVes = paidUsd * 40; // O la tasa actual que maneje tu sistema
+        const paidUsd = parseFloat(amount_paid_usd) || parseFloat(invoice.amount_usd);
+        const currentRate = parseFloat(getRate()) || 40;
+        const paidVes = parseFloat((paidUsd * currentRate).toFixed(2));
 
-        // B. Registrar el pago en la tabla saas_payments
         await client.query(`
             INSERT INTO saas_payments (invoice_id, empresa_id, amount_paid_usd, amount_paid_ves, payment_method, reference_number, status, notes)
             VALUES ($1, $2, $3, $4, $5, $6, 'APROBADO', $7)
-        `, [invoiceId, empresaId, paidUsd, paidVes, payment_method, reference_number, notes || '']);
+        `, [invoiceId, empresaId, paidUsd.toFixed(2), paidVes.toFixed(2), payment_method, reference_number || 'TAQUILLA', notes || '']);
 
-        // C. Marcar la factura como PAGADA
         await client.query(`
             UPDATE saas_invoices SET status = 'PAGADA' WHERE id = $1
         `, [invoiceId]);
 
-        // D. Extender automáticamente la licencia de la empresa por 1 mes más (o reactivarla si estaba vencida)
         await client.query(`
-            UPDATE empresas 
-            SET licencia_expira_el = CASE 
+            UPDATE empresas
+            SET licencia_expira_el = CASE
                 WHEN licencia_expira_el < NOW() THEN NOW() + INTERVAL '1 month'
                 ELSE licencia_expira_el + INTERVAL '1 month'
             END,
@@ -240,8 +344,19 @@ const registerPayment = async (req, res) => {
         `, [empresaId]);
 
         await client.query('COMMIT');
-        res.json({ success: true, message: 'Pago registrado y licencia extendida con éxito.' });
 
+        await auditLog(
+            req.user.id,
+            req.user.full_name || req.user.username || 'SuperAdmin',
+            'SAAS_REGISTER_PAYMENT',
+            'SAAS_MASTER',
+            `Cobro factura ${invoice.control_number} (${invoice.empresa_nombre}): $${paidUsd.toFixed(2)} vía ${payment_method} (Tasa BCV: ${currentRate.toFixed(2)})`,
+            null,
+            { invoice_id: invoiceId, empresa_id: empresaId, paid_usd: paidUsd, paid_ves: paidVes, payment_method, reference_number },
+            req
+        );
+
+        res.json({ success: true, message: 'Pago registrado y licencia extendida con éxito.' });
     } catch (error) {
         await client.query('ROLLBACK');
         console.error('Error registrando pago SaaS:', error);
@@ -251,4 +366,33 @@ const registerPayment = async (req, res) => {
     }
 };
 
-module.exports = { getAllTenants, createTenant, renewLicense, toggleSuspension, updateTenant, getAllInvoices, registerPayment };
+// 9. Bitácora exclusiva de acciones del Panel Maestro SaaS
+const getMasterAuditLogs = async (req, res) => {
+    if (!isSuperAdmin(req)) return res.status(403).json({ error: 'Acceso denegado.' });
+
+    try {
+        const result = await pool.query(`
+            SELECT id, user_name, action, module, details, ip_address, created_at
+            FROM audit_logs
+            WHERE module = 'SAAS_MASTER'
+            ORDER BY created_at DESC
+            LIMIT 40
+        `);
+        res.json(result.rows);
+    } catch (error) {
+        console.error('Error obteniendo bitácora SaaS:', error);
+        res.status(500).json({ error: 'Error al cargar la bitácora maestra.' });
+    }
+};
+
+module.exports = {
+    getAllTenants,
+    createTenant,
+    renewLicense,
+    toggleSuspension,
+    updateTenant,
+    getAllInvoices,
+    createManualInvoice,
+    registerPayment,
+    getMasterAuditLogs
+};

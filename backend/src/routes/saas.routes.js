@@ -21,7 +21,13 @@ router.put('/tenants/:id', saasController.updateTenant);
 // Obtener todas las facturas del sistema SaaS
 router.get('/invoices', saasController.getAllInvoices);
 
+// Emitir factura manual a un inquilino
+router.post('/invoices', saasController.createManualInvoice);
+
 // Registrar pago y extender licencia de un inquilino
 router.post('/invoices/:invoiceId/pay', saasController.registerPayment);
+
+// Bitácora exclusiva de acciones del Panel Maestro SaaS
+router.get('/audit-logs', saasController.getMasterAuditLogs);
 
 module.exports = router;
