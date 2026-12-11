@@ -1092,9 +1092,12 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     // Fusionamos la configuraciÃ³n base (BMS Digital) con los datos fiscales reales de la empresa logueada
     const brand = userIdentity ? { ...tenantConfig, ...userIdentity } : tenantConfig;
     const configFiscalBrand = brand.configFiscal || {};
-    const ivaRate = (configFiscalBrand.defaultTaxRate !== undefined && configFiscalBrand.defaultTaxRate !== null)
-        ? Number(configFiscalBrand.defaultTaxRate)
-        : Number(brand.defaultTaxRate !== undefined ? brand.defaultTaxRate : 0.16);
+    const hasHistoricalIva = customer && customer._historicalIvaRate !== undefined && customer._historicalIvaRate !== null && customer._historicalIvaRate !== '';
+    const ivaRate = hasHistoricalIva
+        ? Number(customer._historicalIvaRate)
+        : ((configFiscalBrand.defaultTaxRate !== undefined && configFiscalBrand.defaultTaxRate !== null)
+            ? Number(configFiscalBrand.defaultTaxRate)
+            : Number(brand.defaultTaxRate !== undefined ? brand.defaultTaxRate : 0.16));
     const isCompanyExempt = ivaRate === 0;
 
     const rate = historicalRate ? parseFloat(historicalRate) : bcvRate;
@@ -1294,8 +1297,9 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     // =====================================================================
     // ðŸš¨ RENDERIZADO 1: FORMA LIBRE (Media Carta / Carta)
     // =====================================================================
-    // Leemos el modo directamente desde la configuraciÃ³n de la empresa inyectada
-    const isFormaLibreMode = invoiceType === 'FORMA_LIBRE' || configFiscalBrand.invoiceMode === 'FORMA_LIBRE' || brand.invoiceMode === 'FORMA_LIBRE';
+    // Leemos el modo real sin que el valor estático de tenantConfig pise al inquilino
+    const activeDocMode = configFiscalBrand.invoiceMode || brand.invoiceMode || 'FORMA_LIBRE';
+    const isFormaLibreMode = invoiceType === 'FORMA_LIBRE' || (invoiceType !== 'FISCAL' && activeDocMode === 'FORMA_LIBRE');
 
     if (isFormaLibreMode && isFiscal && !isCredit) {
 

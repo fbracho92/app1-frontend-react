@@ -99,8 +99,8 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
     });
 };
 
-    // ??? TASAS FISCALES DINÁMICAS DEL INQUILINO (Sincronizadas con Centro de Control)
-    const { activeIvaRate, activeIgtfRate, isSpecialTaxpayer } = (() => {
+    // ??? CONFIGURACIÓN FISCAL DINÁMICA DEL INQUILINO (Sincronizada con Centro de Control y Panel Maestro)
+    const { activeIvaRate, activeIgtfRate, isSpecialTaxpayer, activeInvoiceMode } = (() => {
         try {
             const storedUser = JSON.parse(localStorage.getItem('bms_user') || '{}');
             const cf = storedUser?.identity?.configFiscal || {};
@@ -110,16 +110,19 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
             const igtf = (cf.igtfRate !== undefined && cf.igtfRate !== null)
                 ? Number(cf.igtfRate)
                 : (tenantConfig.isSpecialTaxpayer ? Number(tenantConfig.igtfRate || 0.03) : 0);
+            const mode = cf.invoiceMode || tenantConfig.invoiceMode || 'FORMA_LIBRE';
             return {
                 activeIvaRate: isNaN(iva) ? 0.16 : iva,
                 activeIgtfRate: isNaN(igtf) ? 0 : igtf,
-                isSpecialTaxpayer: !isNaN(igtf) && igtf > 0
+                isSpecialTaxpayer: !isNaN(igtf) && igtf > 0,
+                activeInvoiceMode: mode
             };
         } catch {
             return {
                 activeIvaRate: IVA_RATE,
                 activeIgtfRate: tenantConfig.isSpecialTaxpayer ? (tenantConfig.igtfRate || 0.03) : 0,
-                isSpecialTaxpayer: !!tenantConfig.isSpecialTaxpayer
+                isSpecialTaxpayer: !!tenantConfig.isSpecialTaxpayer,
+                activeInvoiceMode: tenantConfig.invoiceMode || 'FORMA_LIBRE'
             };
         }
     })();
@@ -236,7 +239,7 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
             const methodData = paymentMethods.find(m => m.name === method);
             if (methodData && methodData.currency === 'Ref') {
                 if (isSpecialTaxpayer && !method.toUpperCase().includes('CREDITO') && !method.toUpperCase().includes('DONACION')) {
-                    const igtfPortion = amount * (activeIgtfRate / (1 + activeIgtfRate));
+                    const igtfPortion = parseFloat((amount * (activeIgtfRate / (1 + activeIgtfRate))).toFixed(2));
                     paidByOthersUSD += (amount - igtfPortion);
                 } else {
                     paidByOthersUSD += amount;
@@ -362,8 +365,8 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
         }
 
         let payloadCustomerData = { ...customerData };
-        const isFiscalPrinterMode = tenantConfig.invoiceMode === 'FISCAL_PRINTER';
-        const isFormaLibreMode = tenantConfig.invoiceMode === 'FORMA_LIBRE';
+        const isFiscalPrinterMode = activeInvoiceMode === 'FISCAL_PRINTER';
+        const isFormaLibreMode = activeInvoiceMode === 'FORMA_LIBRE';
 
         // =========================================================================
         // BLINDAJE UX 200% - LÓGICA DE CLIENTES Y FACTURACIÓN (CUMPLIMIENTO SENIAT)
@@ -544,7 +547,7 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
 
             // --- FASE 5: Ruteo Inteligente Multimodal ---
             if (isFiscalInvoice) {
-                if (tenantConfig.invoiceMode === 'FISCAL_PRINTER') {
+                if (activeInvoiceMode === 'FISCAL_PRINTER') {
                     try {
                         const payload = buildFiscalPayload(cart, paymentDescription, payloadCustomerData, globalDiscount, igtfGeneratedUSD);
                         const printRes = await fetch(`${tenantConfig.fiscalPrinterIP}/imprimirFactura`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -559,9 +562,9 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
                         Swal.fire({ title: 'Error de Impresora', text: 'No se pudo registrar la venta para evitar descuadres. Revisa la impresora fiscal.', icon: 'error', customClass: { popup: 'rounded-2xl' }}); 
                         return; 
                     }
-                } else if (tenantConfig.invoiceMode === 'FORMA_LIBRE') {
+                } else if (activeInvoiceMode === 'FORMA_LIBRE') {
                     finalInvoiceType = 'FORMA_LIBRE';
-                } else if (tenantConfig.invoiceMode === 'ELECTRONIC_BILLING' || tenantConfig.invoiceMode === 'ELECTRONIC') {
+                } else if (activeInvoiceMode === 'ELECTRONIC_BILLING' || activeInvoiceMode === 'ELECTRONIC') {
                     finalInvoiceType = 'ELECTRONIC';
                 }
             }
@@ -778,7 +781,13 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
     };
 
     const handlePrintTicket = (sale) => {
-    const customer = { full_name: sale.full_name || 'Consumidor Final', id_number: sale.id_number || 'V-00000000', institution: sale.institution || '', phone: sale.phone || '' };
+    const customer = {
+        full_name: sale.full_name || 'Consumidor Final',
+        id_number: sale.id_number || 'V-00000000',
+        institution: sale.institution || '',
+        phone: sale.phone || '',
+        _historicalIvaRate: sale.taxBreakdown?.ivaRate !== undefined ? sale.taxBreakdown.ivaRate : sale.iva_rate
+    };
     
     // ðŸš¨ FASE 5: RUTEO INTELIGENTE DEL NÃšMERO A IMPRIMIR
     // Si tiene un nÃºmero legal (Forma Libre o MÃ¡quina), lo usa. Si no, usa el ID interno (Ticket).
@@ -806,8 +815,8 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
         if (sale.status === 'ANULADO') return;
         
         // Evaluamos en qu\u00E9 modo de facturaci\u00F3n se registr\u00F3 la venta original
-        const isFiscalPrinter = sale.invoice_type === 'FISCAL' && tenantConfig.invoiceMode === 'FISCAL_PRINTER';
-        const isFormaLibre = sale.invoice_type === 'FORMA_LIBRE' || tenantConfig.invoiceMode === 'FORMA_LIBRE';
+        const isFiscalPrinter = sale.invoice_type === 'FISCAL' && activeInvoiceMode === 'FISCAL_PRINTER';
+        const isFormaLibre = sale.invoice_type === 'FORMA_LIBRE' || (sale.invoice_type !== 'FISCAL' && sale.invoice_type !== 'TICKET' && activeInvoiceMode === 'FORMA_LIBRE');
         const isInternalDoc = !isFiscalPrinter && !isFormaLibre;
 
         // BLINDAJE 1 (SENIAT): BLOQUEO DE CONSUMIDOR FINAL PARA NOTAS DE CR\u00C9DITO

@@ -210,9 +210,9 @@ function MainApp({ user, handleLogout }) {
         bcvRate,
         cashShift: cashShift,
         // 🚨 AQUÍ INYECTAMOS LA IDENTIDAD DEL USUARIO AL GENERAR EL TICKET
-        generateReceiptHTML: (saleId, customer, items, invoiceType = 'TICKET', saleStatus = 'PAGADO', createdAt = null, totalSaleUsd = 0, historicalRate = null, paymentMethod = 'NO ESPECIFICADO', igtfUsd = 0, discountUsd = 0) => {
+        generateReceiptHTML: (saleId, customer, items, invoiceType = 'TICKET', saleStatus = 'PAGADO', createdAt = null, totalSaleUsd = 0, historicalRate = null, paymentMethod = 'NO ESPECIFICADO', igtfUsd = 0, discountUsd = 0, fiscalControlNumber = null) => {
             const finalDate = createdAt ? new Date(createdAt) : new Date();
-            return DocGen.generateReceiptHTML(saleId, customer, items, invoiceType, saleStatus, finalDate, totalSaleUsd, historicalRate, paymentMethod, bcvRate, igtfUsd, discountUsd, null, user?.identity);
+            return DocGen.generateReceiptHTML(saleId, customer, items, invoiceType, saleStatus, finalDate, totalSaleUsd, historicalRate, paymentMethod, bcvRate, igtfUsd, discountUsd, fiscalControlNumber, user?.identity);
         },
         onRequireCashOpen: () => {
             if (!cashShift) {

@@ -347,7 +347,18 @@ export const SaasMasterView = () => {
                     console.warn('No se pudo sincronizar sesión local:', syncErr);
                 }
 
-                Swal.fire({ icon: 'success', title: '¡Actualizado!', text: 'Datos guardados con éxito.', confirmButtonColor: '#10b981', customClass: { popup: 'rounded-3xl' }});
+                const editedSelf = (() => {
+                    try {
+                        const u = JSON.parse(localStorage.getItem('bms_user') || '{}');
+                        return Number(u.empresa_id) === Number(formData.id);
+                    } catch { return false; }
+                })();
+
+                await Swal.fire({ icon: 'success', title: '¡Actualizado!', text: 'Datos guardados con éxito.', confirmButtonColor: '#10b981', customClass: { popup: 'rounded-3xl' }});
+                if (editedSelf) {
+                    window.location.reload();
+                    return;
+                }
             } else {
                 await SaasService.createTenant(payload);
                 Swal.fire({ icon: 'success', title: '¡Aprovisionamiento Exitoso!', text: 'Cliente en línea.', confirmButtonColor: '#10b981', customClass: { popup: 'rounded-3xl' }});
