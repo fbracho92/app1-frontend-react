@@ -18,6 +18,12 @@ export const MobileCartModal = ({
 }) => {
     if (!isMobileCartOpen) return null;
 
+    const storedUser = JSON.parse(localStorage.getItem('bms_user') || '{}');
+    const cfMobile = storedUser?.identity?.configFiscal || {};
+    const displayIvaRate = (cfMobile.defaultTaxRate !== undefined && cfMobile.defaultTaxRate !== null)
+        ? Number(cfMobile.defaultTaxRate)
+        : (IVA_RATE ?? 0.16);
+
     return (
         <div className="fixed inset-0 z-[55] bg-white md:hidden flex flex-col animate-slide-up font-sans">
             
@@ -63,7 +69,7 @@ export const MobileCartModal = ({
                             <span className='font-black text-slate-700'>Ref {(subtotalTaxableUSD || 0).toFixed(2)}</span>
                         </div>
                         <div className="flex justify-between">
-                            <span className="text-[10px] font-black text-rose-400 uppercase tracking-widest">IVA ({IVA_RATE * 100}%)</span>
+                            <span className="text-[10px] font-black text-rose-400 uppercase tracking-widest">IVA ({(displayIvaRate * 100).toFixed(0)}%)</span>
                             <span className='font-black text-rose-500'>Ref {(ivaUSD || 0).toFixed(2)}</span>
                         </div>
                     </div>

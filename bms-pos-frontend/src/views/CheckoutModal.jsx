@@ -36,8 +36,22 @@ export const CheckoutModal = ({
     const bcvRateDerived = finalTotalUSD > 0 ? (totalVES / finalTotalUSD) : 0;
     const currentTargetVES = currentTargetUSD * bcvRateDerived;
 
+    // 🛡️ LECTURA FISCAL DINÁMICA DEL INQUILINO
+    const storedUser = JSON.parse(localStorage.getItem('bms_user') || '{}');
+    const cfCheckout = storedUser?.identity?.configFiscal || {};
+    const activeIvaPct = (
+        cfCheckout.defaultTaxRate !== undefined && cfCheckout.defaultTaxRate !== null
+            ? Number(cfCheckout.defaultTaxRate)
+            : (IVA_RATE ?? 0.16)
+    ) * 100;
+    const activeIgtfPct = (
+        cfCheckout.igtfRate !== undefined && cfCheckout.igtfRate !== null
+            ? Number(cfCheckout.igtfRate)
+            : Number(tenantConfig.igtfRate || 0.03)
+    ) * 100;
+
     // 🚨 [NUEVO] LÓGICA DE ETIQUETAS FISCALES PARA UX BLINDADO
-    const mode = tenantConfig.invoiceMode || 'FORMA_LIBRE';
+    const mode = cfCheckout.invoiceMode || tenantConfig.invoiceMode || 'FORMA_LIBRE';
     const fiscalLabels = {
         'FISCAL_PRINTER': { tag: 'MÁQUINA FISCAL', desc: 'Se enviará la orden a la impresora fiscal conectada.' },
         'FORMA_LIBRE': { tag: 'FORMA LIBRE', desc: 'Generará N° de Factura y Control (Libro de Ventas).' },
@@ -116,7 +130,7 @@ export const CheckoutModal = ({
                 
                 {/* 🌟 HEADER LUMINOSO Y LIMPIO */}
                 <div className="bg-gradient-to-b from-slate-50 to-white p-6 md:p-8 text-center relative shrink-0 border-b border-slate-100">
-                    <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Total a Cobrar ({IVA_RATE * 100}% IVA)</h3>
+                    <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Total a Cobrar ({activeIvaPct.toFixed(0)}% IVA)</h3>
                     
                     {/* UX: Mostramos el Total Dinámico Limpio */}
                     <div className="flex flex-col items-center justify-center mb-2">
@@ -151,12 +165,12 @@ export const CheckoutModal = ({
                             <div className="flex justify-between mb-1.5"><span className='font-medium'>Subtotal Exento</span><span className='font-bold text-slate-700'>Ref {subtotalExemptUSD.toFixed(2)}</span></div>
                         )}
                         <div className="flex justify-between mb-1.5"><span className='font-medium'>Base Imponible</span><span className='font-bold text-slate-700'>Ref {subtotalTaxableUSD.toFixed(2)}</span></div>
-                        <div className="flex justify-between text-slate-600"><span className='font-medium'>Monto IVA ({IVA_RATE * 100}%)</span><span className='font-black text-slate-800'>Ref {ivaUSD.toFixed(2)}</span></div>
+                        <div className="flex justify-between text-slate-600"><span className='font-medium'>Monto IVA ({activeIvaPct.toFixed(0)}%)</span><span className='font-black text-slate-800'>Ref {ivaUSD.toFixed(2)}</span></div>
                         
                         {/* --- 🚨 LÍNEA DINÁMICA DE IGTF --- */}
                         {igtfGeneratedUSD > 0 && (
                             <div className="flex justify-between text-amber-600 mt-2 pt-2 border-t border-dashed border-slate-200 animate-fade-in">
-                                <span className='font-bold'>IGTF ({tenantConfig.igtfRate * 100}% s/Divisas)</span>
+                                <span className='font-bold'>IGTF ({activeIgtfPct.toFixed(0)}% s/Divisas)</span>
                                 <span className='font-black'>Ref {igtfGeneratedUSD.toFixed(2)}</span>
                             </div>
                         )}

@@ -345,6 +345,11 @@ const PosView = ({
     // 🛡️ ESCUDO: Verificamos si el usuario actual es el Administrador
     const storedUser = JSON.parse(localStorage.getItem('bms_user') || '{}');
     const isAuditMode = storedUser.role === 'ADMINISTRADOR' || storedUser.role_name === 'ADMINISTRADOR';
+    
+    const cfPos = tenantBrand?.configFiscal || storedUser?.identity?.configFiscal || {};
+    const displayIvaRate = (cfPos.defaultTaxRate !== undefined && cfPos.defaultTaxRate !== null)
+        ? Number(cfPos.defaultTaxRate)
+        : (IVA_RATE ?? 0.16);
 
     // 🧟 ESCUDO ANTI-ZOMBIS: Verificamos si el turno abierto es de un día anterior
     const isZombieShift = cashShift && new Date(cashShift.opened_at).toLocaleDateString('es-VE') !== new Date().toLocaleDateString('es-VE');
@@ -1192,7 +1197,7 @@ const PosView = ({
                                 )}
                                 {(subtotalExemptUSD || 0) > 0 && <div className="flex justify-between"><span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Subtotal Exento</span><span className='font-black text-slate-700'>Ref {(subtotalExemptUSD || 0).toFixed(2)}</span></div>}
                                 <div className="flex justify-between"><span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Base Imponible</span><span className='font-black text-slate-700'>Ref {(subtotalTaxableUSD || 0).toFixed(2)}</span></div>
-                                <div className="flex justify-between"><span className="text-[10px] font-black text-red-400 uppercase tracking-widest">IVA ({IVA_RATE * 100}%)</span><span className='font-black text-red-500'>Ref {(ivaUSD || 0).toFixed(2)}</span></div>
+                                <div className="flex justify-between"><span className="text-[10px] font-black text-red-400 uppercase tracking-widest">IVA ({(displayIvaRate * 100).toFixed(0)}%)</span><span className='font-black text-red-500'>Ref {(ivaUSD || 0).toFixed(2)}</span></div>
                             </div>
                         </motion.div>
                     )}

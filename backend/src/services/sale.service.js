@@ -135,48 +135,58 @@ const createSale = async (data, empresaId) => {
         }
         
         // ========================================================================
-        // 4. Cálculos Financieros, Prorrateo de Descuentos e IGTF
+        // 4. Cálculos Financieros, Prorrateo de Descuentos e IGTF (Dinámico por Empresa)
         // ========================================================================
-        const IVA_RATE = 0.16;
+        const empFiscalRes = await client.query('SELECT config_fiscal FROM empresas WHERE id = $1 LIMIT 1', [empresaId]);
+        const rawFiscal = empFiscalRes.rows[0]?.config_fiscal;
+        const configFiscal = typeof rawFiscal === 'string' ? JSON.parse(rawFiscal) : (rawFiscal || {});
+
+        const parsedIva = (configFiscal.defaultTaxRate !== undefined && configFiscal.defaultTaxRate !== null)
+            ? Number(configFiscal.defaultTaxRate)
+            : 0.16;
+        const IVA_RATE = [0, 0.08, 0.16, 0.31].includes(parsedIva) ? parsedIva : 0.16;
+
+        const parsedIgtf = (configFiscal.igtfRate !== undefined && configFiscal.igtfRate !== null)
+            ? Number(configFiscal.igtfRate)
+            : 0.03;
+        const IGTF_RATE = parsedIgtf === 0.03 ? 0.03 : 0;
+
         const discountUsd = discount ? parseFloat(discount) : 0;
-        
+
         // 🛡️ CORRECCIÓN CRÍTICA: Prorrateo del descuento sobre las bases
-        // Si hay descuento, reducimos proporcionalmente la base exenta y gravable ANTES de guardar en BD
         let finalTaxableUsd = subtotalTaxableUsd;
         let finalExemptUsd = subtotalExemptUsd;
-        
+
         if (discountUsd > 0) {
             const rawTotalBaseUsd = subtotalTaxableUsd + subtotalExemptUsd;
             if (rawTotalBaseUsd > 0) {
                 const proportionTaxable = subtotalTaxableUsd / rawTotalBaseUsd;
-                const proportionExempt = subtotalExemptUsd / rawTotalBaseUsd;
-                
-                finalTaxableUsd = subtotalTaxableUsd - (discountUsd * proportionTaxable);
-                finalExemptUsd = subtotalExemptUsd - (discountUsd * proportionExempt);
+
+                finalTaxableUsd = parseFloat((subtotalTaxableUsd - (discountUsd * proportionTaxable)).toFixed(2));
+                finalExemptUsd = parseFloat(((rawTotalBaseUsd - discountUsd) - finalTaxableUsd).toFixed(2));
             }
         }
 
-        // Calculamos el IVA sobre la nueva base imponible neta
+        // Calculamos el IVA con la alícuota oficial de esta empresa
         const ivaUsd = finalTaxableUsd * IVA_RATE;
         const finalTotalUsd = finalTaxableUsd + finalExemptUsd + ivaUsd;
-        const totalVes = finalTotalUsd * rateToUse; 
-        
-        // 🛡️ BLINDAJE FISCAL IGTF: Cálculo automático de 3% si paga en divisas
+        const totalVes = finalTotalUsd * rateToUse;
+
+        // 🛡️ BLINDAJE FISCAL IGTF: Solo aplica si la empresa es Sujeto Pasivo Especial (IGTF_RATE > 0)
         let calculatedIgtfUsd = 0;
-        const isFiscalSale = (invoice_type === 'FORMA_LIBRE' || invoice_type === 'FISCAL');
+        const isFiscalSale = (invoice_type === 'FORMA_LIBRE' || invoice_type === 'FISCAL' || invoice_type === 'ELECTRONIC');
         const payMethodStr = (payment_method || '').toUpperCase();
-        
-        // Verifica si el método de pago inicial incluye moneda extranjera
-        const usesForeignCurrency = payMethodStr.includes('USD') || 
-                                    payMethodStr.includes('DIVISA') || 
-                                    payMethodStr.includes('ZELLE') || 
+        const usesForeignCurrency = payMethodStr.includes('USD') ||
+                                    payMethodStr.includes('DIVISA') ||
+                                    payMethodStr.includes('ZELLE') ||
                                     payMethodStr.includes('REF');
 
-        if (igtf_usd !== undefined && igtf_usd !== null && parseFloat(igtf_usd) > 0) {
-            calculatedIgtfUsd = parseFloat(igtf_usd);
-        } else if (isFiscalSale && usesForeignCurrency) {
-            // Se aplica el 3% al total facturado pagado en divisas
-            calculatedIgtfUsd = parseFloat((finalTotalUsd * 0.03).toFixed(2));
+        if (IGTF_RATE > 0) {
+            if (igtf_usd !== undefined && igtf_usd !== null && parseFloat(igtf_usd) > 0) {
+                calculatedIgtfUsd = parseFloat(parseFloat(igtf_usd).toFixed(2));
+            } else if (isFiscalSale && usesForeignCurrency && !payMethodStr.includes('CREDITO') && !payMethodStr.includes('DONACI')) {
+                calculatedIgtfUsd = parseFloat((finalTotalUsd * IGTF_RATE).toFixed(2));
+            }
         }
 
         const finalIgtfUsd = calculatedIgtfUsd;

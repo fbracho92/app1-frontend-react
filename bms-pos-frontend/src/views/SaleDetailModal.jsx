@@ -102,6 +102,18 @@ export const SaleDetailModal = ({
 
     const theme = getHeaderTheme();
 
+    // 🛡️ TOTAL REAL CON IGTF (Cuadra 100% con Factura Forma Libre y Libro de Ventas)
+    const igtfUsdVal = parseFloat(selectedSaleDetail.igtf_usd || 0);
+    const rateVal = parseFloat(selectedSaleDetail.bcv_rate_snapshot || 0);
+    const igtfVesVal = parseFloat(selectedSaleDetail.igtf_ves || (igtfUsdVal * rateVal) || 0);
+    const grandTotalUsd = parseFloat(selectedSaleDetail.total_usd || 0) + igtfUsdVal;
+    const grandTotalVes = parseFloat(selectedSaleDetail.total_ves || 0) + igtfVesVal;
+    const displayIvaPct = (
+        selectedSaleDetail.taxBreakdown &&
+        selectedSaleDetail.taxBreakdown.ivaRate !== undefined &&
+        selectedSaleDetail.taxBreakdown.ivaRate !== null
+    ) ? (Number(selectedSaleDetail.taxBreakdown.ivaRate) * 100).toFixed(0) : '16';
+
     // 🚀 LÓGICA DE UX: Proceso de Formalización de Nota de Entrega (BLINDADO FULL UI/UX)
     const handleFormalizeDocument = async () => {
         const { value: selectedType } = await Swal.fire({
@@ -290,12 +302,12 @@ export const SaleDetailModal = ({
                             <div className="flex items-baseline justify-center gap-1 drop-shadow-xl">
                                 <span className="text-2xl font-medium text-white/70 translate-y-[-2px]">Bs</span>
                                 <span className="text-5xl md:text-6xl font-black tracking-tighter text-white leading-none">
-                                    {parseFloat(selectedSaleDetail.total_ves).toLocaleString('es-VE', { maximumFractionDigits: 2 })}
+                                    {grandTotalVes.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </span>
                             </div>
                             <div className="mt-2 bg-white/10 px-4 py-1 rounded-full backdrop-blur-md border border-white/20 shadow-inner">
                                 <p className="text-xs font-bold font-mono tracking-wider text-white">
-                                    Ref ${parseFloat(selectedSaleDetail.total_usd).toFixed(2)}
+                                    Ref ${grandTotalUsd.toFixed(2)}
                                 </p>
                             </div>
                         </div>
@@ -445,7 +457,7 @@ export const SaleDetailModal = ({
                         )}
                         {selectedSaleDetail.taxBreakdown && selectedSaleDetail.taxBreakdown.ivaUSD > 0 && (
                             <div className="flex justify-between items-center pt-2 border-t border-slate-200/50">
-                                <span className="font-semibold text-blue-500">Impuesto (IVA 16%)</span>
+                                <span className="font-semibold text-blue-500">Impuesto (IVA {displayIvaPct}%)</span>
                                 <span className="font-bold text-blue-600">Ref {selectedSaleDetail.taxBreakdown.ivaUSD.toFixed(2)}</span>
                             </div>
                         )}

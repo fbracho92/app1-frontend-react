@@ -99,6 +99,31 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
     });
 };
 
+    // ??? TASAS FISCALES DINÁMICAS DEL INQUILINO (Sincronizadas con Centro de Control)
+    const { activeIvaRate, activeIgtfRate, isSpecialTaxpayer } = (() => {
+        try {
+            const storedUser = JSON.parse(localStorage.getItem('bms_user') || '{}');
+            const cf = storedUser?.identity?.configFiscal || {};
+            const iva = (cf.defaultTaxRate !== undefined && cf.defaultTaxRate !== null)
+                ? Number(cf.defaultTaxRate)
+                : (tenantConfig.defaultTaxRate !== undefined ? Number(tenantConfig.defaultTaxRate) : IVA_RATE);
+            const igtf = (cf.igtfRate !== undefined && cf.igtfRate !== null)
+                ? Number(cf.igtfRate)
+                : (tenantConfig.isSpecialTaxpayer ? Number(tenantConfig.igtfRate || 0.03) : 0);
+            return {
+                activeIvaRate: isNaN(iva) ? 0.16 : iva,
+                activeIgtfRate: isNaN(igtf) ? 0 : igtf,
+                isSpecialTaxpayer: !isNaN(igtf) && igtf > 0
+            };
+        } catch {
+            return {
+                activeIvaRate: IVA_RATE,
+                activeIgtfRate: tenantConfig.isSpecialTaxpayer ? (tenantConfig.igtfRate || 0.03) : 0,
+                isSpecialTaxpayer: !!tenantConfig.isSpecialTaxpayer
+            };
+        }
+    })();
+
     // --- LOGICA DE CALCULOS (CON DESCUENTO GLOBAL INTEGRADO) ---
     const calculateTotals = () => {
         let rawSubtotalTaxableUSD = 0;
@@ -129,13 +154,16 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
 
         if (discountUSD > rawTotal) discountUSD = rawTotal;
 
-        const proportionTaxable = rawTotal > 0 ? rawSubtotalTaxableUSD / rawTotal : 0;
-        const proportionExempt = rawTotal > 0 ? rawSubtotalExemptUSD / rawTotal : 0;
+        let subtotalTaxableUSD = rawSubtotalTaxableUSD;
+        let subtotalExemptUSD = rawSubtotalExemptUSD;
 
-        const subtotalTaxableUSD = rawSubtotalTaxableUSD - (discountUSD * proportionTaxable);
-        const subtotalExemptUSD = rawSubtotalExemptUSD - (discountUSD * proportionExempt);
+        if (discountUSD > 0 && rawTotal > 0) {
+            const proportionTaxable = rawSubtotalTaxableUSD / rawTotal;
+            subtotalTaxableUSD = parseFloat((rawSubtotalTaxableUSD - (discountUSD * proportionTaxable)).toFixed(2));
+            subtotalExemptUSD = parseFloat(((rawTotal - discountUSD) - subtotalTaxableUSD).toFixed(2));
+        }
 
-        const ivaUSD = subtotalTaxableUSD * IVA_RATE;
+        const ivaUSD = subtotalTaxableUSD * activeIvaRate;
         const finalTotalUSD = subtotalTaxableUSD + subtotalExemptUSD + ivaUSD;
         const totalVES = finalTotalUSD * bcvRate;
 
@@ -168,20 +196,20 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
         setIsPaymentModalOpen(true);
     };
 
-    // --- CALCULO DE PAGOS E IGTF (PRESERVADO) ---
+    // --- CALCULO DE PAGOS E IGTF (DINÁMICO POR INQUILINO) ---
     const calculatePaymentTotals = () => {
         let paidUSD = 0;
-        let igtfGeneratedUSD = 0; 
+        let igtfGeneratedUSD = 0;
 
         Object.entries(paymentShares).forEach(([method, amountStr]) => {
             const amount = parseFloat(amountStr) || 0;
             const methodData = paymentMethods.find(m => m.name === method);
 
             if (methodData && methodData.currency === 'Ref') {
-                if (tenantConfig.isSpecialTaxpayer && !method.toUpperCase().includes('CREDITO') && !method.toUpperCase().includes('DONACION')) {
-                    const igtfPortion = amount * (tenantConfig.igtfRate / (1 + tenantConfig.igtfRate)); 
+                if (isSpecialTaxpayer && !method.toUpperCase().includes('CREDITO') && !method.toUpperCase().includes('DONACION')) {
+                    const igtfPortion = parseFloat((amount * (activeIgtfRate / (1 + activeIgtfRate))).toFixed(2));
                     igtfGeneratedUSD += igtfPortion;
-                    paidUSD += (amount - igtfPortion); 
+                    paidUSD += (amount - igtfPortion);
                 } else {
                     paidUSD += amount;
                 }
@@ -189,9 +217,9 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
                 paidUSD += (amount / bcvRate);
             }
         });
-        
+
         const targetTotalUSD = finalTotalUSD + igtfGeneratedUSD;
-        const remainingUSD = finalTotalUSD - paidUSD; 
+        const remainingUSD = finalTotalUSD - paidUSD;
         return { paidUSD, remainingUSD, igtfGeneratedUSD, targetTotalUSD };
     };
 
@@ -207,8 +235,8 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
             const amount = parseFloat(amountStr) || 0;
             const methodData = paymentMethods.find(m => m.name === method);
             if (methodData && methodData.currency === 'Ref') {
-                 if (tenantConfig.isSpecialTaxpayer && !method.toUpperCase().includes('CREDITO') && !method.toUpperCase().includes('DONACION')) {
-                    const igtfPortion = amount * (tenantConfig.igtfRate / (1 + tenantConfig.igtfRate)); 
+                if (isSpecialTaxpayer && !method.toUpperCase().includes('CREDITO') && !method.toUpperCase().includes('DONACION')) {
+                    const igtfPortion = amount * (activeIgtfRate / (1 + activeIgtfRate));
                     paidByOthersUSD += (amount - igtfPortion);
                 } else {
                     paidByOthersUSD += amount;
@@ -223,10 +251,10 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
 
         const methodData = paymentMethods.find(m => m.name === targetMethod);
         if (methodData.currency === 'Ref') {
-             if (tenantConfig.isSpecialTaxpayer && !targetMethod.toUpperCase().includes('CREDITO') && !targetMethod.toUpperCase().includes('DONACION')) {
-                 return (remainingToCoverUSD + (remainingToCoverUSD * tenantConfig.igtfRate)).toFixed(2);
-             }
-             return remainingToCoverUSD.toFixed(2);
+            if (isSpecialTaxpayer && !targetMethod.toUpperCase().includes('CREDITO') && !targetMethod.toUpperCase().includes('DONACION')) {
+                return (remainingToCoverUSD + (remainingToCoverUSD * activeIgtfRate)).toFixed(2);
+            }
+            return remainingToCoverUSD.toFixed(2);
         } else {
             return (remainingToCoverUSD * bcvRate).toFixed(2);
         }
@@ -562,7 +590,7 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
                             if (parsed && parsed.id) return parseInt(parsed.id);
                         }
                     } catch (e) {
-                        console.error("Error al recuperar el register_id de la estación:", e);
+                        console.error("Error al recuperar el register_id de la estaciÃ³n:", e);
                     }
                     return cashShift?.register_id || cashShift?.cash_register_id || null;
                 })()
@@ -726,11 +754,15 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
                 status: sale.status || d.status || 'PAGADO',
                 full_name: sale.full_name || d.full_name || 'Cliente Casual', 
                 id_number: sale.id_number || d.id_number || '',
+                institution: sale.institution || d.institution || '',
+                phone: sale.phone || d.phone || '',
+                register_serie: d.register_serie || sale.register_serie || sale.serie || null,
                 bcv_rate_snapshot: parse(d.bcv_rate_snapshot), 
                 invoice_type: sale.invoice_type || d.invoice_type || 'TICKET',
                 discount_usd: parse(sale.discount_usd || d.discount_usd || 0), 
                 igtf_usd: parse(sale.igtf_usd || d.igtf_usd || 0),
-                taxBreakdown: { subtotalTaxableUSD: parse(d.subtotal_taxable_usd || 0), subtotalExemptUSD: parse(d.subtotal_exempt_usd || 0), ivaUSD: parse(d.iva_usd || 0), ivaRate: parse(d.iva_rate || 0.16) },
+                igtf_ves: parse(d.igtf_ves || sale.igtf_ves || 0),
+                taxBreakdown: { subtotalTaxableUSD: parse(d.subtotal_taxable_usd || 0), subtotalExemptUSD: parse(d.subtotal_exempt_usd || 0), ivaUSD: parse(d.iva_usd || 0), ivaRate: (d.iva_rate !== null && d.iva_rate !== undefined && d.iva_rate !== '') ? parse(d.iva_rate) : 0.16 },
                 
                 // ?? EL MENSAJERO AHORA S¨ª LLEVA ESTOS DATOS AL MODAL
                 fiscal_invoice_number: d.fiscal_invoice_number || sale.fiscal_invoice_number || null,

@@ -708,7 +708,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
             startY: 40,
             head: [[
                 'FECHA', 'RIF/CI', 'RAZON SOCIAL', 'NRO FACTURA', 'NRO CONTROL', 'NRO N/CREDITO', 'MAQ. FISCAL',
-                `TOTAL VENTAS`, `EXENTO`, `BASE IMP.`, `IVA (16%)`, 'IGTF (3%)'
+                `TOTAL VENTAS`, `EXENTO`, `BASE IMP.`, `IVA`, 'IGTF (3%)'
             ]],
             body: sales.flatMap(s => {
                 const rate = parseFloat(s.tasa || currentRate || 1);
@@ -731,7 +731,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
                 }
 
                 // ? 3. Calculamos IVA sobre la base neta, e IGTF directo
-                const ivaBs = baseBs * parseFloat(s.iva_rate || 0.16);
+                const rowIvaRate = (s.iva_rate !== null && s.iva_rate !== undefined && s.iva_rate !== '') ? parseFloat(s.iva_rate) : 0.16;const ivaBs = baseBs * rowIvaRate;
                 const igtfBs = parseFloat(s.igtf_ves || (parseFloat(s.igtf_usd || 0) * rate));
                 
                 // El Total de Ventas debe ser matem¨¢ticamente la suma de todas las bases y tributos
@@ -845,7 +845,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
             }
 
             totalBase += baseBs;
-            totalIva += baseBs * parseFloat(s.iva_rate || 0.16);
+            const sumIvaRate = (s.iva_rate !== null && s.iva_rate !== undefined && s.iva_rate !== '') ? parseFloat(s.iva_rate) : 0.16;totalIva += baseBs * sumIvaRate;
             totalExento += exentoBs;
             totalIgtf += parseFloat(s.igtf_ves || (parseFloat(s.igtf_usd || 0) * rate));
         });
@@ -862,7 +862,7 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
             head: [['CONCEPTO', 'BASE IMPONIBLE', `DEBITO FISCAL (IVA)`]],
             body: [
                 ['Ventas Internas No Gravadas (Exentas)', formatBs(totalExento), '0,00'],
-                [`Ventas Internas Gravadas (16%)`, formatBs(totalBase), formatBs(totalIva)],
+                [`Ventas Internas Gravadas (IVA)`, formatBs(totalBase), formatBs(totalIva)],
                 ['Percepcion IGTF (3%)', '0,00', formatBs(totalIgtf)],
                 ['TOTALES', formatBs(totalBase + totalExento), formatBs(totalIva + totalIgtf)]
             ],
@@ -1221,19 +1221,14 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     // Convertimos el descuento de Ref a Bs para el ticket local
     const discountBs = discountUsd * rate;
 
-    // Si hay descuento, prorrateamos las bases antes de calcular el IVA
-    if (discountUsd > 0) {
-        const rawTotalBs = rawTotalBsExento + rawTotalBsBase;
-        if (rawTotalBs > 0) {
-            const proportionTaxable = rawTotalBsBase / rawTotalBs;
-            const proportionExempt = rawTotalBsExento / rawTotalBs;
-            
-            totalBsBase = rawTotalBsBase - (discountBs * proportionTaxable);
-            totalBsExento = rawTotalBsExento - (discountBs * proportionExempt);
-            
-            // Ajustamos la base en USD para no romper el cÃ¡lculo final visual
-            totalUsdGravable = rawTotalUsdGravable - (discountUsd * proportionTaxable);
-        }
+    // Si hay descuento, prorrateamos con el mismo redondeo exacto del Backend y Libro de Ventas
+    if (discountUsd > 0 && totalRefBase > 0) {
+        const proportionTaxable = rawTotalUsdGravable / totalRefBase;
+        totalUsdGravable = parseFloat((rawTotalUsdGravable - (discountUsd * proportionTaxable)).toFixed(2));
+        const totalUsdExento = parseFloat(((totalRefBase - discountUsd) - totalUsdGravable).toFixed(2));
+
+        totalBsBase = totalUsdGravable * rate;
+        totalBsExento = totalUsdExento * rate;
     }
 
     // ðŸš¨ LECTURA DINÃMICA DE IMPUESTOS Y MONEDAS DESDE EL TENANT
@@ -1314,11 +1309,14 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
                 // Ignorar silenciosamente si no existe
             }
 
-            // 2. ExtracciÃ³n Regex Mejorada y Estricta (Ej: Extrae la "B" de "B00000003")
+            // 2. Extracción limpia de la Serie (Ej: "FL-A00000019" -> "A" -> "SERIE - A")
             if (fiscalControlNumber && typeof fiscalControlNumber === 'string') {
-                const match = fiscalControlNumber.match(/^[a-zA-Z]+/);
-                if (match && match[0]) {
-                    docSerie = match[0].toUpperCase(); 
+                const cleanedCtrl = fiscalControlNumber
+                    .replace(/^(?:FL|NC|ND|NE|T)-/i, '')
+                    .replace(/\d+$/, '')
+                    .trim();
+                if (cleanedCtrl && /[a-zA-Z]/.test(cleanedCtrl)) {
+                    docSerie = cleanedCtrl.toUpperCase();
                 }
             }
 
