@@ -67,6 +67,7 @@ export const SaasMasterView = () => {
         receiptFooterMessage: 'Gracias por su preferencia',
         printerPaperSize: '80mm',
         isSpecialTaxpayer: false,
+        igtfRate: 0.03,
         taxName: 'IVA',
         defaultTaxRate: 16,
         planPrice: 30, // Precio Editable
@@ -302,16 +303,17 @@ export const SaasMasterView = () => {
         try {
             Swal.fire({ title: formData.id ? 'Guardando Cambios...' : 'Aprovisionando...', text: 'Actualizando base de datos.', didOpen: () => Swal.showLoading(), allowOutsideClick: false });
             
+            const finalIgtfRate = formData.igtfRate !== undefined && formData.igtfRate !== null ? Number(formData.igtfRate) : 0.03;
             const payload = {
                 ...formData,
                 config_fiscal: {
                     invoiceMode: formData.invoiceMode,
                     receiptFooterMessage: formData.receiptFooterMessage,
                     printerPaperSize: formData.printerPaperSize,
-                    isSpecialTaxpayer: formData.isSpecialTaxpayer,
-                    taxName: formData.taxName,
-                    defaultTaxRate: parseFloat(formData.defaultTaxRate) / 100, 
-                    igtfRate: 0.03,
+                    isSpecialTaxpayer: finalIgtfRate > 0,
+                    taxName: formData.taxName || 'IVA',
+                    defaultTaxRate: parseFloat(formData.defaultTaxRate) / 100,
+                    igtfRate: finalIgtfRate,
                     planPrice: parseFloat(formData.planPrice),
                     cryptoSpread: parseFloat(formData.cryptoSpread)
                 }
@@ -319,6 +321,32 @@ export const SaasMasterView = () => {
 
             if (formData.id) {
                 await SaasService.updateTenant(formData.id, payload);
+
+                // 🛡️ SINCRONIZACIÓN EN VIVO: Si editaste tu propia empresa, actualiza la sesión activa
+                try {
+                    const currentUser = JSON.parse(localStorage.getItem('bms_user') || '{}');
+                    if (currentUser && Number(currentUser.empresa_id) === Number(formData.id)) {
+                        const updatedUser = {
+                            ...currentUser,
+                            identity: {
+                                ...(currentUser.identity || {}),
+                                companyName: formData.nombre_empresa,
+                                companyDocument: formData.rif,
+                                companyPhone: formData.telefono,
+                                companyAddress: formData.direccion,
+                                logoUrl: formData.logo_url || currentUser.identity?.logoUrl,
+                                configFiscal: {
+                                    ...(currentUser.identity?.configFiscal || {}),
+                                    ...payload.config_fiscal
+                                }
+                            }
+                        };
+                        localStorage.setItem('bms_user', JSON.stringify(updatedUser));
+                    }
+                } catch (syncErr) {
+                    console.warn('No se pudo sincronizar sesión local:', syncErr);
+                }
+
                 Swal.fire({ icon: 'success', title: '¡Actualizado!', text: 'Datos guardados con éxito.', confirmButtonColor: '#10b981', customClass: { popup: 'rounded-3xl' }});
             } else {
                 await SaasService.createTenant(payload);
@@ -349,9 +377,10 @@ export const SaasMasterView = () => {
             invoiceMode: config.invoiceMode || 'FORMA_LIBRE',
             receiptFooterMessage: config.receiptFooterMessage || 'Gracias por su preferencia',
             printerPaperSize: config.printerPaperSize || '80mm',
-            isSpecialTaxpayer: config.isSpecialTaxpayer || false,
+            isSpecialTaxpayer: config.igtfRate !== undefined && config.igtfRate !== null ? Number(config.igtfRate) > 0 : (config.isSpecialTaxpayer || false),
+            igtfRate: config.igtfRate !== undefined && config.igtfRate !== null ? Number(config.igtfRate) : 0.03,
             taxName: config.taxName || 'IVA',
-            defaultTaxRate: (config.defaultTaxRate || 0.16) * 100,
+            defaultTaxRate: (config.defaultTaxRate !== undefined && config.defaultTaxRate !== null ? Number(config.defaultTaxRate) : 0.16) * 100,
             planPrice: config.planPrice || 30,
             cryptoSpread: config.cryptoSpread !== undefined ? config.cryptoSpread : 15
         });

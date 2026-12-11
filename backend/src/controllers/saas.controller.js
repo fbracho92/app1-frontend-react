@@ -152,7 +152,12 @@ const updateTenant = async (req, res) => {
     try {
         const result = await pool.query(`
             UPDATE empresas 
-            SET nombre = $1, rif = $2, telefono = $3, direccion = $4, logo_url = $5, config_fiscal = $6
+            SET nombre = $1,
+                rif = $2,
+                telefono = $3,
+                direccion = $4,
+                logo_url = $5,
+                config_fiscal = COALESCE(config_fiscal, '{}'::jsonb) || $6::jsonb
             WHERE id = $7 RETURNING *
         `, [nombre_empresa, rif, telefono, direccion, logo_url || null, config_fiscal ? JSON.stringify(config_fiscal) : '{}', id]);
         

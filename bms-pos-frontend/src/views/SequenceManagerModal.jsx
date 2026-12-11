@@ -25,7 +25,9 @@ export const SequenceManagerModal = ({ isOpen, onClose, setReceiptPreview }) => 
         companyAddress: identity.companyAddress || '',
         logoUrl: identity.logoUrl || '',
         configFiscal: {
+            ...baseConfigFiscal,
             invoiceMode: baseConfigFiscal.invoiceMode || 'FORMA_LIBRE',
+            printerPaperSize: baseConfigFiscal.printerPaperSize || '80mm',
             igtfRate: baseConfigFiscal.igtfRate !== undefined && baseConfigFiscal.igtfRate !== null ? Number(baseConfigFiscal.igtfRate) : 0.03,
             taxName: baseConfigFiscal.taxName || 'IVA',
             defaultTaxRate: baseConfigFiscal.defaultTaxRate !== undefined && baseConfigFiscal.defaultTaxRate !== null ? Number(baseConfigFiscal.defaultTaxRate) : 0.16,
@@ -72,7 +74,9 @@ export const SequenceManagerModal = ({ isOpen, onClose, setReceiptPreview }) => 
                 companyAddress: freshIdentity.companyAddress || '',
                 logoUrl: freshIdentity.logoUrl || '',
                 configFiscal: {
+                    ...freshFiscal,
                     invoiceMode: freshFiscal.invoiceMode || 'FORMA_LIBRE',
+                    printerPaperSize: freshFiscal.printerPaperSize || '80mm',
                     igtfRate: freshFiscal.igtfRate !== undefined && freshFiscal.igtfRate !== null ? Number(freshFiscal.igtfRate) : 0.03,
                     taxName: freshFiscal.taxName || 'IVA',
                     defaultTaxRate: freshFiscal.defaultTaxRate !== undefined && freshFiscal.defaultTaxRate !== null ? Number(freshFiscal.defaultTaxRate) : 0.16,
@@ -162,7 +166,17 @@ export const SequenceManagerModal = ({ isOpen, onClose, setReceiptPreview }) => 
 
             if (!response.ok) throw new Error(result.error || 'Error al guardar');
 
-            const updatedUser = { ...storedUser, identity: { ...storedUser.identity, ...tenantForm } };
+            const updatedUser = {
+                ...storedUser,
+                identity: {
+                    ...storedUser.identity,
+                    ...tenantForm,
+                    configFiscal: {
+                        ...(storedUser.identity?.configFiscal || {}),
+                        ...tenantForm.configFiscal
+                    }
+                }
+            };
             localStorage.setItem('bms_user', JSON.stringify(updatedUser));
 
             Swal.fire({
@@ -609,6 +623,19 @@ export const SequenceManagerModal = ({ isOpen, onClose, setReceiptPreview }) => 
                                                     <option value="ELECTRONIC">Facturación Electrónica (SENIAT)</option>
                                                 </select>
                                                 <p className="text-[9px] text-slate-400 mt-2 italic">* Define cómo se comporta el check de factura en el POS.</p>
+                                            </div>
+                                            <div>
+                                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 pl-1">Formato de Ticket Térmico</label>
+                                                <select
+                                                    name="printerPaperSize"
+                                                    value={tenantForm.configFiscal.printerPaperSize || '80mm'}
+                                                    onChange={handleTenantConfigChange}
+                                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-sm font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-rose-100 focus:bg-white shadow-inner transition-all cursor-pointer"
+                                                >
+                                                    <option value="80mm">Estándar 80mm</option>
+                                                    <option value="58mm">Pequeño 58mm</option>
+                                                </select>
+                                                <p className="text-[9px] text-slate-400 mt-1.5 italic">* Sincronizado con el Panel Maestro SaaS para tickets térmicos y notas de entrega.</p>
                                             </div>
                                             <div className="space-y-4 border-t border-slate-100 pt-4">
                                                 <div>
