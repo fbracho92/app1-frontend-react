@@ -33,14 +33,6 @@ const parseConfig = (raw) => {
     try { return JSON.parse(raw); } catch { return {}; }
 };
 
-const formatPhoneForWhatsApp = (phone) => {
-    if (!phone) return null;
-    let digits = String(phone).replace(/\D/g, '');
-    if (digits.startsWith('0') && digits.length === 11) digits = '58' + digits.slice(1);
-    else if (digits.length === 10 && digits.startsWith('4')) digits = '58' + digits;
-    return digits.length >= 10 ? digits : null;
-};
-
 // 🚨 COMPONENTE EXTRAÍDO: Input Validado y Estable
 const ValidatedInput = ({ label, name, type = "text", placeholder, value, onChange, error, customClass = "" }) => (
     <div className="flex flex-col relative w-full pb-4">
@@ -287,33 +279,77 @@ export const SaasMasterView = () => {
     }, [invoices, invoiceSearch, invoiceFilter]);
 
     // ==========================================
-    // 💬 WHATSAPP INTELIGENTE
+    // 📄 AVISO DE COBRO PDF (FACTURAS PENDIENTES)
     // ==========================================
-    const openWhatsAppReminder = (tenant, customInvoice = null) => {
-        const waPhone = formatPhoneForWhatsApp(tenant.telefono || tenant.empresa_telefono);
-        if (!waPhone) {
-            return Swal.fire('Sin Teléfono', 'Este inquilino no tiene un número telefónico válido registrado.', 'info');
-        }
-        const name = tenant.nombre || tenant.empresa || 'Cliente';
-        let message = '';
+    const handleDownloadBillingNoticePDF = (inv) => {
+        const doc = new jsPDF('p', 'mm', 'a5');
+        const pageWidth = doc.internal.pageSize.width;
+        const fechaHoy = new Date().toLocaleDateString('es-VE');
+        const montoUsd = Number(inv.amount_usd || 0);
+        const montoVes = bcvRate > 0 ? montoUsd * bcvRate : Number(inv.amount_ves || 0);
 
-        if (customInvoice) {
-            const usd = Number(customInvoice.amount_usd || 0).toFixed(2);
-            const ves = bcvRate > 0 ? (Number(customInvoice.amount_usd || 0) * bcvRate).toFixed(2) : Number(customInvoice.amount_ves || 0).toFixed(2);
-            message = `Hola equipo de *${name}* 👋, les saludamos de *BMS Digital*. Les recordamos que se encuentra pendiente su factura de suscripción *${customInvoice.control_number}* por *$${usd}* (Bs ${ves} a tasa BCV) con vencimiento el *${new Date(customInvoice.due_date).toLocaleDateString('es-VE')}*. Quedamos atentos al comprobante para renovar su licencia automáticamente.`;
-        } else {
-            const days = getDaysRemaining(tenant.licencia_expira_el);
-            const expDate = new Date(tenant.licencia_expira_el).toLocaleDateString('es-VE');
-            if (days < 0) {
-                message = `Hola equipo de *${name}* 👋, les saludamos de *BMS Digital*. Su licencia venció el *${expDate}*. Para reactivar sus terminales de inmediato, envíenos su comprobante de pago por esta vía.`;
-            } else if (days <= 7) {
-                message = `Hola equipo de *${name}* 👋, les saludamos de *BMS Digital*. Les recordamos que su licencia vence en *${days} día(s)* (el ${expDate}). Puede enviarnos su pago anticipado para evitar interrupciones en caja.`;
-            } else {
-                message = `Hola equipo de *${name}* 👋, les saludamos del soporte técnico de *BMS Digital*. ¿Cómo va la operación de su sistema POS esta semana?`;
-            }
-        }
+        doc.setFillColor(15, 23, 42);
+        doc.rect(0, 0, pageWidth, 32, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(15);
+        doc.text('BMS DIGITAL', 12, 14);
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(148, 163, 184);
+        doc.text('AVISO DE COBRO DE SUSCRIPCION SAAS', 12, 20);
+        doc.text('Bracho Multiservicios 2020 | RIF: V-22270634-0', 12, 26);
 
-        window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+        doc.setFillColor(245, 158, 11);
+        doc.roundedRect(pageWidth - 44, 10, 32, 9, 2, 2, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        doc.text('PENDIENTE', pageWidth - 28, 16, { align: 'center' });
+
+        doc.setTextColor(15, 23, 42);
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'bold');
+        doc.text(`Nro. Control: ${sanitizePDF(inv.control_number)}`, 12, 44);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        doc.text(`Emision: ${fechaHoy}`, pageWidth - 12, 44, { align: 'right' });
+
+        doc.setDrawColor(226, 232, 240);
+        doc.setFillColor(248, 250, 252);
+        doc.roundedRect(12, 50, pageWidth - 24, 24, 3, 3, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.text(`Cliente: ${sanitizePDF(inv.empresa)}`, 16, 58);
+        doc.setFont('helvetica', 'normal');
+        doc.text(`RIF: ${sanitizePDF(inv.empresa_rif || 'N/A')}`, 16, 65);
+        doc.text(`Fecha Limite de Pago: ${new Date(inv.due_date).toLocaleDateString('es-VE')}`, 16, 71);
+
+        autoTable(doc, {
+            startY: 82,
+            head: [['Concepto', 'Tasa BCV', 'Monto Bs', 'Monto USD']],
+            body: [[
+                'Renovacion Mensual Plataforma BMS POS',
+                bcvRate > 0 ? `Bs ${bcvRate.toFixed(2)}` : 'Vigente',
+                `Bs ${montoVes.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                `$${montoUsd.toFixed(2)}`
+            ]],
+            theme: 'grid',
+            headStyles: { fillColor: [30, 41, 59], fontSize: 8 },
+            styles: { fontSize: 8 }
+        });
+
+        const yAfter = (doc.lastAutoTable?.finalY || 110) + 10;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(12);
+        doc.text(`TOTAL A PAGAR: $${montoUsd.toFixed(2)} USD`, pageWidth - 12, yAfter, { align: 'right' });
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(`Equivalente BCV: Bs ${montoVes.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, pageWidth - 12, yAfter + 6, { align: 'right' });
+
+        doc.setFontSize(7.5);
+        doc.text('Documento generado automaticamente por BMS Digital.', pageWidth / 2, 195, { align: 'center' });
+        doc.save(`Aviso_Cobro_${sanitizePDF(inv.control_number)}.pdf`);
     };
 
     // ==========================================
@@ -1105,13 +1141,7 @@ export const SaasMasterView = () => {
                                         </Button>
                                         {!isMaster && (
                                             <>
-                                                <button
-                                                    onClick={() => openWhatsAppReminder(t)}
-                                                    className="px-2.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-500 text-emerald-700 hover:text-white border border-emerald-200 text-[10px] font-black uppercase transition-colors"
-                                                    title="Enviar recordatorio por WhatsApp"
-                                                >
-                                                    💬 WA
-                                                </button>
+                                                
                                                 <button
                                                     onClick={() => openManualInvoiceModal(t)}
                                                     className="px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-200 text-[10px] font-black uppercase transition-colors"
@@ -1212,12 +1242,9 @@ export const SaasMasterView = () => {
                                         <div className="flex items-center gap-2">
                                             {inv.status === 'PENDIENTE' ? (
                                                 <>
-                                                    <button
-                                                        onClick={() => openWhatsAppReminder(inv, inv)}
-                                                        className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-500 text-emerald-700 hover:text-white border border-emerald-200 text-[10px] font-black uppercase transition-colors"
-                                                    >
-                                                        💬 Cobrar WA
-                                                    </button>
+                                                    <Button variant="secondary" onClick={() => handleDownloadBillingNoticePDF(inv)} className="!text-[10px] !px-3 !py-2 !bg-slate-100 !text-slate-700 hover:!bg-slate-900 hover:!text-white border-slate-200">
+                                                        📄 Aviso PDF
+                                                    </Button>
                                                     <Button variant="primary" onClick={() => openPaymentModal(inv)} className="!text-[10px] !px-4 !py-2 !bg-emerald-600 hover:!bg-emerald-700 text-white border-0">
                                                         Registrar Pago
                                                     </Button>
@@ -1307,8 +1334,8 @@ export const SaasMasterView = () => {
                                                 <span className={`px-2.5 py-1 rounded-md text-[10px] font-black uppercase ${days <= 3 ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}`}>
                                                     {days === 0 ? 'HOY' : `${days}d`}
                                                 </span>
-                                                <button onClick={() => openWhatsAppReminder(t)} className="px-2.5 py-1 rounded-md bg-emerald-600 text-white text-[10px] font-black uppercase">
-                                                    WA
+                                                <button onClick={() => handleRenew(t)} className="px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-black uppercase transition-colors">
+                                                    Renovar
                                                 </button>
                                             </div>
                                         </div>
