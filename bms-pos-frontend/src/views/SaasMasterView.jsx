@@ -852,6 +852,17 @@ export const SaasMasterView = () => {
             Swal.fire('Error', error.response?.data?.error || 'No se pudo emitir la factura.', 'error');
         }
     };
+	
+	const handleResendInvoiceEmail = async (inv) => {
+        try {
+            Swal.fire({ title: 'Enviando Correo...', text: 'Actualizando tasa BCV y adjuntando PDF.', didOpen: () => Swal.showLoading(), allowOutsideClick: false });
+            const res = await SaasService.resendInvoiceNotice(inv.id);
+            await loadAllMasterData(true);
+            Swal.fire({ icon: 'success', title: '¡Aviso Enviado!', text: res.data?.message || 'Correo enviado con éxito.', confirmButtonColor: '#10b981', customClass: { popup: 'rounded-3xl' } });
+        } catch (error) {
+            Swal.fire('Error', error.response?.data?.error || 'No se pudo enviar el correo.', 'error');
+        }
+    };
 
     const openPaymentModal = (invoice) => {
         setSelectedInvoice(invoice);
@@ -1244,6 +1255,9 @@ export const SaasMasterView = () => {
                                                 <>
                                                     <Button variant="secondary" onClick={() => handleDownloadBillingNoticePDF(inv)} className="!text-[10px] !px-3 !py-2 !bg-slate-100 !text-slate-700 hover:!bg-slate-900 hover:!text-white border-slate-200">
                                                         📄 Aviso PDF
+                                                    </Button>
+                                                    <Button variant="secondary" onClick={() => handleResendInvoiceEmail(inv)} className="!text-[10px] !px-3 !py-2 !bg-blue-50 !text-blue-700 hover:!bg-blue-600 hover:!text-white border-blue-200">
+                                                        📧 Enviar Correo
                                                     </Button>
                                                     <Button variant="primary" onClick={() => openPaymentModal(inv)} className="!text-[10px] !px-4 !py-2 !bg-emerald-600 hover:!bg-emerald-700 text-white border-0">
                                                         Registrar Pago

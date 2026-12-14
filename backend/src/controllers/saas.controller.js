@@ -1,8 +1,25 @@
 // backend/src/controllers/saas.controller.js
 const pool = require('../config/db');
 const bcrypt = require('bcryptjs');
+
 const { getRate } = require('../utils/bcvState');
 const { auditLog } = require('../utils/logger');
+const { generarFacturaPDF, enviarCorreoCobranza, enviarReciboPago } = require('../utils/billingCron');
+
+// Helper: Obtiene el administrador y datos fiscales de un inquilino para correos automáticos
+const getTenantAdminContact = async (empresaId) => {
+    const res = await pool.query(`
+        SELECT e.id, e.nombre, e.rif, e.direccion, e.telefono, e.licencia_expira_el,
+               u.email AS admin_email, u.full_name AS admin_name
+        FROM empresas e
+        LEFT JOIN users u ON u.empresa_id = e.id
+        LEFT JOIN roles r ON u.role_id = r.id
+        WHERE e.id = $1 AND (r.name = 'ADMINISTRADOR' OR u.id IS NULL)
+        ORDER BY u.id ASC
+        LIMIT 1
+    `, [empresaId]);
+    return res.rows[0] || null;
+};
 
 // 🛡️ BARRERA ABSOLUTA: Solo la Empresa Matriz (BMS Digital - ID 1) Y el Usuario Creador (ID 1)
 const isSuperAdmin = (req) => {
@@ -268,23 +285,41 @@ const createManualInvoice = async (req, res) => {
         const controlNumber = `BMS-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
 
         const insertRes = await pool.query(`
-            INSERT INTO saas_invoices (empresa_id, control_number, amount_usd, amount_ves, due_date, status)
-            VALUES ($1, $2, $3, $4, NOW() + ($5 * INTERVAL '1 day'), 'PENDIENTE')
+            INSERT INTO saas_invoices (empresa_id, control_number, amount_usd, amount_ves, bcv_rate, due_date, status)
+            VALUES ($1, $2, $3, $4, $5, NOW() + ($6 * INTERVAL '1 day'), 'PENDIENTE')
             RETURNING *
-        `, [empId, controlNumber, amtUsd.toFixed(2), amtVes.toFixed(2), days]);
+        `, [empId, controlNumber, amtUsd.toFixed(2), amtVes.toFixed(2), currentRate.toFixed(4), days]);
+
+        let emailSent = false;
+        try {
+            const tenantContact = await getTenantAdminContact(empId);
+            if (tenantContact?.admin_email) {
+                const tenantForPdf = { ...tenantContact, licencia_expira_el: insertRes.rows[0].due_date };
+                const pdfBuffer = await generarFacturaPDF(tenantForPdf, controlNumber, amtUsd, amtVes, currentRate, days);
+                await enviarCorreoCobranza(tenantForPdf, controlNumber, amtUsd, amtVes, days, pdfBuffer);
+                emailSent = true;
+            }
+        } catch (mailErr) {
+            console.error('⚠️ Factura creada pero falló el envío SMTP:', mailErr.message);
+        }
 
         await auditLog(
             req.user.id,
             req.user.full_name || req.user.username || 'SuperAdmin',
             'SAAS_CREATE_INVOICE',
             'SAAS_MASTER',
-            `Emisión manual de factura ${controlNumber} para ${empCheck.rows[0].nombre} por $${amtUsd.toFixed(2)}`,
+            `Emisión manual de factura ${controlNumber} para ${empCheck.rows[0].nombre} por $${amtUsd.toFixed(2)}${emailSent ? ' (Correo + PDF enviado)' : ''}`,
             null,
-            { invoice_id: insertRes.rows[0].id, empresa_id: empId, amount_usd: amtUsd, rate: currentRate },
+            { invoice_id: insertRes.rows[0].id, empresa_id: empId, amount_usd: amtUsd, rate: currentRate, emailSent },
             req
         );
 
-        res.status(201).json({ success: true, message: 'Factura emitida con éxito.', data: insertRes.rows[0] });
+        res.status(201).json({
+            success: true,
+            email_sent: emailSent,
+            message: emailSent ? 'Factura emitida y enviada al correo del cliente.' : 'Factura emitida (cliente sin correo o SMTP no disponible).',
+            data: insertRes.rows[0]
+        });
     } catch (error) {
         console.error('Error creando factura manual SaaS:', error);
         res.status(500).json({ error: 'No se pudo emitir la factura manual.' });
@@ -333,7 +368,7 @@ const registerPayment = async (req, res) => {
             UPDATE saas_invoices SET status = 'PAGADA' WHERE id = $1
         `, [invoiceId]);
 
-        await client.query(`
+        const empUpdated = await client.query(`
             UPDATE empresas
             SET licencia_expira_el = CASE
                 WHEN licencia_expira_el < NOW() THEN NOW() + INTERVAL '1 month'
@@ -341,9 +376,29 @@ const registerPayment = async (req, res) => {
             END,
             suspendido_manualmente = FALSE
             WHERE id = $1
+            RETURNING licencia_expira_el
         `, [empresaId]);
 
         await client.query('COMMIT');
+
+        // Envío automático de recibo PDF (no bloquea ni revierte el pago si falla SMTP)
+        try {
+            const tenantContact = await getTenantAdminContact(empresaId);
+            if (tenantContact?.admin_email) {
+                await enviarReciboPago(
+                    tenantContact,
+                    invoice.control_number,
+                    paidUsd,
+                    paidVes,
+                    currentRate,
+                    payment_method,
+                    reference_number || 'TAQUILLA',
+                    empUpdated.rows[0]?.licencia_expira_el
+                );
+            }
+        } catch (mailErr) {
+            console.error('⚠️ Pago registrado pero falló el envío del recibo SMTP:', mailErr.message);
+        }
 
         await auditLog(
             req.user.id,
@@ -385,6 +440,52 @@ const getMasterAuditLogs = async (req, res) => {
     }
 };
 
+// 10. Reenviar Aviso de Cobro con PDF actualizado a tasa BCV del día
+const resendInvoiceNotice = async (req, res) => {
+    if (!isSuperAdmin(req)) return res.status(403).json({ error: 'Acceso denegado.' });
+    const { invoiceId } = req.params;
+
+    try {
+        const invRes = await pool.query('SELECT * FROM saas_invoices WHERE id = $1', [invoiceId]);
+        if (invRes.rows.length === 0) return res.status(404).json({ error: 'Factura no encontrada.' });
+
+        const inv = invRes.rows[0];
+        if (inv.status !== 'PENDIENTE') return res.status(400).json({ error: 'Solo se pueden reenviar avisos de facturas pendientes.' });
+
+        const tenantContact = await getTenantAdminContact(inv.empresa_id);
+        if (!tenantContact?.admin_email) {
+            return res.status(400).json({ error: 'Este inquilino no tiene un correo de administrador registrado.' });
+        }
+
+        const currentRate = parseFloat(getRate()) || 40;
+        const amtUsd = parseFloat(inv.amount_usd);
+        const amtVes = parseFloat((amtUsd * currentRate).toFixed(2));
+        const dias = Math.ceil((new Date(inv.due_date) - new Date()) / (1000 * 60 * 60 * 24));
+
+        await pool.query('UPDATE saas_invoices SET amount_ves = $1, bcv_rate = $2 WHERE id = $3', [amtVes.toFixed(2), currentRate.toFixed(4), invoiceId]);
+
+        const tenantForPdf = { ...tenantContact, licencia_expira_el: inv.due_date };
+        const pdfBuffer = await generarFacturaPDF(tenantForPdf, inv.control_number, amtUsd, amtVes, currentRate, dias);
+        await enviarCorreoCobranza(tenantForPdf, inv.control_number, amtUsd, amtVes, dias, pdfBuffer);
+
+        await auditLog(
+            req.user.id,
+            req.user.full_name || req.user.username || 'SuperAdmin',
+            'SAAS_RESEND_INVOICE',
+            'SAAS_MASTER',
+            `Reenvío automático de factura ${inv.control_number} a ${tenantContact.admin_email} (Tasa BCV: ${currentRate.toFixed(2)})`,
+            null,
+            { invoice_id: invoiceId, email: tenantContact.admin_email, rate: currentRate },
+            req
+        );
+
+        res.json({ success: true, message: `Aviso enviado con PDF adjunto a ${tenantContact.admin_email}.` });
+    } catch (error) {
+        console.error('Error reenviando aviso de factura:', error);
+        res.status(500).json({ error: 'No se pudo enviar el correo. Verifica la configuración SMTP.' });
+    }
+};
+
 module.exports = {
     getAllTenants,
     createTenant,
@@ -394,5 +495,6 @@ module.exports = {
     getAllInvoices,
     createManualInvoice,
     registerPayment,
-    getMasterAuditLogs
+    getMasterAuditLogs,
+    resendInvoiceNotice
 };

@@ -24,6 +24,9 @@ router.get('/invoices', saasController.getAllInvoices);
 // Emitir factura manual a un inquilino
 router.post('/invoices', saasController.createManualInvoice);
 
+// Reenviar aviso de cobro por correo con PDF actualizado a tasa BCV
+router.post('/invoices/:invoiceId/notify', saasController.resendInvoiceNotice);
+
 // Registrar pago y extender licencia de un inquilino
 router.post('/invoices/:invoiceId/pay', saasController.registerPayment);
 

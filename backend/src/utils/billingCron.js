@@ -5,7 +5,7 @@ const nodemailer = require('nodemailer');
 const { getRate } = require('./bcvState');
 const PDFDocument = require('pdfkit'); // 🚨 NUEVO: Motor de PDF super ligero
 
-const NUMERO_SOPORTE_WHATSAPP = '584120000000'; // Reemplaza con el tuyo real (sin el +)
+const NUMERO_SOPORTE_WHATSAPP = process.env.SUPPORT_WHATSAPP || '584121547616';
 
 const runDailyBillingCheck = async () => {
     console.log('🔍 [SAAS] Iniciando barrido automático de facturación (8:00 AM)...');
@@ -68,11 +68,13 @@ const runDailyBillingCheck = async () => {
 
                 // 4. Generamos PDF y Enviamos el Correo Corporativo
                 if (tenant.admin_email) {
-                    // 🚨 Generamos el PDF en memoria (Buffer)
-                    const pdfBuffer = await generarFacturaPDF(tenant, invoiceNumber, totalAmountUsd, currentAmountVes, currentRate, dias);
-                    // 🚨 Adjuntamos el Buffer al correo
-                    await enviarCorreoCobranza(tenant, invoiceNumber, totalAmountUsd, currentAmountVes, dias, pdfBuffer);
-                }
+					try {
+					const pdfBuffer = await generarFacturaPDF(tenant, invoiceNumber, totalAmountUsd, currentAmountVes, currentRate, dias);
+					await enviarCorreoCobranza(tenant, invoiceNumber, totalAmountUsd, currentAmountVes, dias, pdfBuffer);
+				} catch (mailErr) {
+					console.error(`Error enviando cobro SMTP a ${tenant.nombre}:`, mailErr.message);
+				}
+				}
             }
         }
         console.log('✅ [SAAS] Barrido de facturación y generación de PDFs finalizado con éxito.');
@@ -222,7 +224,109 @@ const enviarCorreoCobranza = async (tenant, controlNumber, amountUsd, amountVes,
         ]
     };
 
-    await transporter.sendMail(mailOptions).catch(err => console.error("Error enviando cobro SMTP:", err.message));
+    await transporter.sendMail(mailOptions);
+};
+
+// 📄 GENERADOR DE RECIBO DE PAGO PDF EN MEMORIA
+const generarReciboPagoPDF = (tenant, controlNumber, paidUsd, paidVes, bcvRate, paymentMethod, referenceNumber, newExpiryDate) => {
+    return new Promise((resolve, reject) => {
+        try {
+            const doc = new PDFDocument({ margin: 50, size: 'A4' });
+            const buffers = [];
+            doc.on('data', buffers.push.bind(buffers));
+            doc.on('end', () => resolve(Buffer.concat(buffers)));
+
+            const fechaPago = new Date().toLocaleDateString('es-VE');
+            const nuevaVigencia = newExpiryDate ? new Date(newExpiryDate).toLocaleDateString('es-VE') : 'Actualizada';
+
+            doc.fillColor('#0f172a').fontSize(24).font('Helvetica-Bold').text('BMS Digital', 50, 50);
+            doc.fillColor('#64748b').fontSize(10).font('Helvetica').text('Bracho Multiservicios 2020 | RIF: V-22270634-0', 50, 75);
+            doc.text('Barquisimeto, Venezuela', 50, 90);
+
+            doc.fillColor('#059669').fontSize(20).font('Helvetica-Bold').text('RECIBO DE PAGO', 200, 50, { align: 'right' });
+            doc.fillColor('#64748b').fontSize(10).font('Helvetica-Bold').text(`Control: ${controlNumber}`, 200, 75, { align: 'right' });
+            doc.font('Helvetica').text(`Fecha de Pago: ${fechaPago}`, 200, 90, { align: 'right' });
+
+            doc.moveTo(50, 115).lineTo(545, 115).lineWidth(1).strokeColor('#e2e8f0').stroke();
+
+            doc.fillColor('#0f172a').fontSize(12).font('Helvetica-Bold').text('Recibido de:', 50, 135);
+            doc.font('Helvetica').fontSize(10).text(`Empresa: ${tenant.nombre}`, 50, 155);
+            doc.text(`RIF: ${tenant.rif || 'N/A'}`, 50, 170);
+            doc.text(`Atencion: ${tenant.admin_name || 'Administracion'}`, 50, 185);
+            doc.text(`Nueva Fecha de Corte: ${nuevaVigencia}`, 50, 200);
+
+            doc.rect(50, 235, 495, 28).fill('#ecfdf5');
+            doc.fillColor('#047857').font('Helvetica-Bold').fontSize(10);
+            doc.text('CONCEPTO', 60, 245);
+            doc.text('METODO / REF', 310, 245);
+            doc.text('MONTO USD', 460, 245);
+
+            doc.fillColor('#0f172a').font('Helvetica').fontSize(10);
+            doc.text('Suscripcion Mensual Plataforma BMS POS', 60, 280, { width: 230 });
+            doc.text(`${paymentMethod} (${referenceNumber || 'N/A'})`, 310, 280, { width: 140 });
+            doc.font('Helvetica-Bold').text(`$${Number(paidUsd).toFixed(2)}`, 460, 280);
+
+            doc.moveTo(50, 320).lineTo(545, 320).lineWidth(1).strokeColor('#e2e8f0').stroke();
+
+            doc.font('Helvetica-Bold').fontSize(12).text('Total Liquidado (USD):', 250, 340, { align: 'right', width: 200 });
+            doc.fillColor('#059669').fontSize(14).text(`$${Number(paidUsd).toFixed(2)}`, 460, 340);
+
+            doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(11).text('Equivalente Registrado (Bs):', 200, 365, { align: 'right', width: 250 });
+            doc.fontSize(12).text(`Bs ${Number(paidVes).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 460, 365);
+
+            doc.fillColor('#64748b').font('Helvetica').fontSize(9).text(`Tasa BCV aplicada: Bs ${Number(bcvRate).toFixed(2)} por USD`, 300, 385);
+
+            doc.rect(50, 700, 495, 45).fill('#f1f5f9');
+            doc.fillColor('#475569').fontSize(9).text(
+                'Gracias por su pago. Su licencia ha sido renovada automaticamente en la plataforma BMS Digital.',
+                60, 715, { width: 475, align: 'center' }
+            );
+
+            doc.end();
+        } catch (error) {
+            reject(error);
+        }
+    });
+};
+
+// ✉️ CORREO AUTOMÁTICO DE CONFIRMACIÓN DE PAGO + RECIBO PDF
+const enviarReciboPago = async (tenant, controlNumber, paidUsd, paidVes, bcvRate, paymentMethod, referenceNumber, newExpiryDate) => {
+    if (!tenant?.admin_email) return false;
+
+    const pdfBuffer = await generarReciboPagoPDF(tenant, controlNumber, paidUsd, paidVes, bcvRate, paymentMethod, referenceNumber, newExpiryDate);
+    const transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST || 'smtp.gmail.com',
+        port: process.env.SMTP_PORT || 465,
+        secure: true,
+        auth: { user: process.env.SMTP_EMAIL, pass: process.env.SMTP_PASSWORD }
+    });
+
+    const nuevaVigencia = newExpiryDate ? new Date(newExpiryDate).toLocaleDateString('es-VE') : 'Actualizada';
+
+    await transporter.sendMail({
+        from: `"BMS Digital Finanzas" <${process.env.SMTP_EMAIL}>`,
+        to: tenant.admin_email,
+        subject: `[BMS Digital] Pago Confirmado - Recibo ${controlNumber}`,
+        html: `
+            <div style="font-family: Arial, sans-serif; max-w: 600px; margin: 0 auto; padding: 30px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;">
+                <h2 style="color: #059669; border-bottom: 2px solid #ecfdf5; padding-bottom: 10px;">Pago Recibido y Licencia Renovada</h2>
+                <p>Estimado/a <strong>${tenant.admin_name || tenant.nombre}</strong>,</p>
+                <p>Confirmamos la recepción de su pago correspondiente a la factura <strong>${controlNumber}</strong>. Adjunto encontrará su comprobante en PDF.</p>
+                <div style="background-color: #f8fafc; padding: 18px; border-radius: 12px; margin: 20px 0;">
+                    <p style="margin: 4px 0;"><strong>Monto Liquidado:</strong> $${Number(paidUsd).toFixed(2)} USD (Bs ${Number(paidVes).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})</p>
+                    <p style="margin: 4px 0;"><strong>Método / Referencia:</strong> ${paymentMethod} — ${referenceNumber || 'N/A'}</p>
+                    <p style="margin: 4px 0;"><strong>Nueva Fecha de Corte:</strong> <span style="color: #059669; font-weight: bold;">${nuevaVigencia}</span></p>
+                </div>
+                <p style="color: #64748b; font-size: 12px; text-align: center;">Gracias por confiar en BMS Digital.</p>
+            </div>
+        `,
+        attachments: [{
+            filename: `Recibo_Pago_BMS_${controlNumber}.pdf`,
+            content: pdfBuffer,
+            contentType: 'application/pdf'
+        }]
+    });
+    return true;
 };
 
 const startBillingCron = () => {
@@ -235,4 +339,9 @@ const startBillingCron = () => {
     console.log('⏰ Servicio Cron de Facturación con Motor PDF inicializado (Hora objetivo: 08:00 AM VET).');
 };
 
-module.exports = { startBillingCron };
+module.exports = {
+    startBillingCron,
+    generarFacturaPDF,
+    enviarCorreoCobranza,
+    enviarReciboPago
+};

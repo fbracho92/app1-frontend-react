@@ -135,6 +135,7 @@ export const AuthService = {
 };
 
 export const SaasService = {
+	resendInvoiceNotice: (invoiceId) => apiClient.post(`/master/invoices/${invoiceId}/notify`),
     getAllTenants: () => apiClient.get('/master/tenants'),
     createTenant: (data) => apiClient.post('/master/tenants', data),
     renewLicense: (id, data) => apiClient.put(`/master/tenants/${id}/renew`, data),
