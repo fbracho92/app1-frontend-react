@@ -116,6 +116,16 @@ export const SaleDetailModal = ({
 
     // 🚀 LÓGICA DE UX: Proceso de Formalización de Nota de Entrega (BLINDADO FULL UI/UX)
     const handleFormalizeDocument = async () => {
+        const tenantMode = (() => {
+            try {
+                const u = JSON.parse(localStorage.getItem('bms_user') || '{}');
+                return u?.identity?.configFiscal?.invoiceMode || 'FORMA_LIBRE';
+            } catch {
+                return 'FORMA_LIBRE';
+            }
+        })();
+        const isDefaultFiscalPrinter = tenantMode === 'FISCAL_PRINTER';
+
         const { value: selectedType } = await Swal.fire({
             title: '<h3 class="text-2xl font-black text-slate-800 tracking-tight">Formalizar a Factura</h3>',
             html: `
@@ -147,7 +157,7 @@ export const SaleDetailModal = ({
                             <div class="flex items-center justify-center w-6 h-6 rounded-full border-2 border-slate-300 bg-white group-has-[:checked]:border-blue-600 group-has-[:checked]:bg-blue-600 transition-all">
                                 <svg class="w-3.5 h-3.5 text-white opacity-0 group-has-[:checked]:opacity-100 transition-opacity" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path></svg>
                             </div>
-                            <input type="radio" name="fiscal_type" value="FORMA_LIBRE" class="hidden" checked>
+                            <input type="radio" name="fiscal_type" value="FORMA_LIBRE" class="hidden" ${!isDefaultFiscalPrinter ? 'checked' : ''}>
                         </label>
 
                         <label class="relative flex items-center justify-between p-4 border-2 border-slate-200 rounded-2xl cursor-pointer hover:border-blue-400 hover:bg-blue-50/50 transition-all [&:has(input:checked)]:border-blue-600 [&:has(input:checked)]:bg-blue-50 [&:has(input:checked)]:shadow-md group">
@@ -161,7 +171,7 @@ export const SaleDetailModal = ({
                             <div class="flex items-center justify-center w-6 h-6 rounded-full border-2 border-slate-300 bg-white group-has-[:checked]:border-blue-600 group-has-[:checked]:bg-blue-600 transition-all">
                                 <svg class="w-3.5 h-3.5 text-white opacity-0 group-has-[:checked]:opacity-100 transition-opacity" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path></svg>
                             </div>
-                            <input type="radio" name="fiscal_type" value="TICKET" class="hidden">
+                            <input type="radio" name="fiscal_type" value="TICKET" class="hidden" ${isDefaultFiscalPrinter ? 'checked' : ''}>
                         </label>
 
                         <label class="relative flex items-center justify-between p-4 border-2 border-slate-100 rounded-2xl cursor-not-allowed opacity-60 bg-slate-50 group">

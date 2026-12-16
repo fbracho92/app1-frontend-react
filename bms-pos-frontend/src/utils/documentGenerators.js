@@ -1299,7 +1299,8 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     // =====================================================================
     // Leemos el modo real sin que el valor estático de tenantConfig pise al inquilino
     const activeDocMode = configFiscalBrand.invoiceMode || brand.invoiceMode || 'FORMA_LIBRE';
-    const isFormaLibreMode = invoiceType === 'FORMA_LIBRE' || (invoiceType !== 'FISCAL' && activeDocMode === 'FORMA_LIBRE');
+    // Si la empresa está en Máquina Fiscal (ticket térmico), nunca forzamos la plantilla media carta de Forma Libre
+    const isFormaLibreMode = activeDocMode === 'FORMA_LIBRE' && invoiceType !== 'FISCAL';
 
     if (isFormaLibreMode && isFiscal && !isCredit) {
 
