@@ -120,4 +120,16 @@ const billDeliveryNote = async (req, res) => {
     }
 };
 
-module.exports = { createSale, getSale, voidSale, payCredit, billDeliveryNote };
+const registerRetention = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const empresaId = req.user.empresa_id;
+        const result = await saleService.registerIvaRetention(id, req.body || {}, empresaId);
+        res.status(200).json(result);
+    } catch (error) {
+        console.error('❌ Error registrando retención IVA:', error);
+        res.status(400).json({ success: false, error: error.message });
+    }
+};
+
+module.exports = { createSale, getSale, voidSale, payCredit, billDeliveryNote, registerRetention };

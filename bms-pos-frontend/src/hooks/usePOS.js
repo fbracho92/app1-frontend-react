@@ -765,6 +765,11 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
                 discount_usd: parse(sale.discount_usd || d.discount_usd || 0), 
                 igtf_usd: parse(sale.igtf_usd || d.igtf_usd || 0),
                 igtf_ves: parse(d.igtf_ves || sale.igtf_ves || 0),
+                iva_retention_voucher: d.iva_retention_voucher || sale.iva_retention_voucher || null,
+                iva_retention_date: d.iva_retention_date || sale.iva_retention_date || null,
+                iva_retention_pct: parse(d.iva_retention_pct || sale.iva_retention_pct || 0),
+                iva_retention_usd: parse(d.iva_retention_usd || sale.iva_retention_usd || 0),
+                iva_retention_ves: parse(d.iva_retention_ves || sale.iva_retention_ves || 0),
                 taxBreakdown: { subtotalTaxableUSD: parse(d.subtotal_taxable_usd || 0), subtotalExemptUSD: parse(d.subtotal_exempt_usd || 0), ivaUSD: parse(d.iva_usd || 0), ivaRate: (d.iva_rate !== null && d.iva_rate !== undefined && d.iva_rate !== '') ? parse(d.iva_rate) : 0.16 },
                 
                 // ?? EL MENSAJERO AHORA S¨ª LLEVA ESTOS DATOS AL MODAL

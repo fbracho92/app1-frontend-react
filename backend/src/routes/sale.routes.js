@@ -19,4 +19,7 @@ router.post('/:id/pay-credit', saleController.payCredit);
 // Usamos el método HTTP 'PUT' porque estamos actualizando y mutando el estado/tipo de un recurso existente.
 router.put('/:id/formalizar', saleController.billDeliveryNote);
 
+// 🛡️ Registro de Comprobante de Retención de IVA (Agentes de Retención SENIAT)
+router.post('/:id/retention', saleController.registerRetention);
+
 module.exports = router;

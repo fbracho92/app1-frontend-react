@@ -647,264 +647,318 @@ export const printLegalDebtReport = async (ReportService, bcvRate, userIdentity 
     }
 };
 
-// --- NUEVO: LIBRO DE VENTAS SENIAT (MARCA BLANCA - FASE 3 BLINDADO) ---
+// --- HELPER COMPARTIDO: NORMALIZACIÓN CONTABLE DEL LIBRO DE VENTAS (SENIAT FORMA 30) ---
+const buildSalesBookDataset = (sales, currentRate = 1) => {
+    const rows = [];
+    const totals = {
+        exento: 0,
+        base16: 0,
+        iva16: 0,
+        base8: 0,
+        iva8: 0,
+        ivaRetenido: 0,
+        igtf: 0
+    };
+
+    sales.forEach(s => {
+        const rate = parseFloat(s.tasa || currentRate || 1);
+        let exentoBs = parseFloat(s.subtotal_exempt_usd || 0) * rate;
+        let baseBs = parseFloat(s.subtotal_taxable_usd || 0) * rate;
+
+        const rowIvaRate = (s.iva_rate !== null && s.iva_rate !== undefined && s.iva_rate !== '') ? parseFloat(s.iva_rate) : 0.16;
+        if (rowIvaRate === 0 && baseBs > 0) {
+            exentoBs += baseBs;
+            baseBs = 0;
+        }
+
+        exentoBs = parseFloat(exentoBs.toFixed(2));
+        baseBs = parseFloat(baseBs.toFixed(2));
+        const ivaBs = parseFloat((baseBs * rowIvaRate).toFixed(2));
+        const igtfBs = parseFloat(parseFloat(s.igtf_ves || (parseFloat(s.igtf_usd || 0) * rate)).toFixed(2));
+        const retBs = parseFloat(parseFloat(s.iva_retention_ves || (parseFloat(s.iva_retention_usd || 0) * rate)).toFixed(2));
+        const totalBs = parseFloat((exentoBs + baseBs + ivaBs + igtfBs).toFixed(2));
+        const ivaPctLabel = baseBs > 0 ? `${(rowIvaRate * 100).toFixed(0)}%` : '0%';
+
+        const cleanClientName = sanitizePDF(s.full_name || 'CONSUMIDOR FINAL');
+        const cleanIdNumber = sanitizePDF(s.id_number || 'GENERICO');
+        const compRet = s.iva_retention_voucher ? sanitizePDF(s.iva_retention_voucher) : '-';
+
+        rows.push({
+            isCreditNote: false,
+            fecha: new Date(s.created_at).toLocaleDateString('es-VE'),
+            rif: cleanIdNumber,
+            razonSocial: cleanClientName,
+            tipo: '01-Reg',
+            factura: s.invoice_number || '-',
+            control: s.control_number || '-',
+            notaCredito: '-',
+            total: totalBs,
+            exento: exentoBs,
+            base: baseBs,
+            alicuota: ivaPctLabel,
+            iva: ivaBs,
+            ivaRetenido: retBs,
+            compRetencion: compRet,
+            igtf: igtfBs
+        });
+
+        if (s.status === 'ANULADO') {
+            rows.push({
+                isCreditNote: true,
+                fecha: new Date(s.created_at).toLocaleDateString('es-VE'),
+                rif: cleanIdNumber,
+                razonSocial: cleanClientName,
+                tipo: '03-Anul',
+                factura: s.invoice_number || '-',
+                control: s.credit_note_control || s.control_number || '-',
+                notaCredito: s.credit_note_number || `NC-${s.id}`,
+                total: -totalBs,
+                exento: -exentoBs,
+                base: -baseBs,
+                alicuota: ivaPctLabel,
+                iva: -ivaBs,
+                ivaRetenido: -retBs,
+                compRetencion: compRet,
+                igtf: -igtfBs
+            });
+        } else {
+            totals.exento += exentoBs;
+            if (Math.abs(rowIvaRate - 0.08) < 0.001) {
+                totals.base8 += baseBs;
+                totals.iva8 += ivaBs;
+            } else if (rowIvaRate > 0) {
+                totals.base16 += baseBs;
+                totals.iva16 += ivaBs;
+            }
+            totals.ivaRetenido += retBs;
+            totals.igtf += igtfBs;
+        }
+    });
+
+    totals.totalBaseGravada = totals.base16 + totals.base8;
+    totals.totalDebitoFiscal = totals.iva16 + totals.iva8;
+    totals.netoDebitoFiscal = totals.totalDebitoFiscal - totals.ivaRetenido;
+    totals.totalVentas = totals.exento + totals.totalBaseGravada + totals.totalDebitoFiscal + totals.igtf;
+
+    return { rows, totals };
+};
+
+// --- LIBRO DE VENTAS SENIAT PDF (CON RETENCIONES Y DESGLOSE POR ALÍCUOTA) ---
 export const printSalesBookPDF = async (reportDateRange, ReportService, identity = {}, currentRate = 0) => {
     try {
-        Swal.fire({
-            title: 'Generando Libro de Ventas...',
-            allowOutsideClick: false,
-            didOpen: () => Swal.showLoading()
-        });
-
-        const res = await ReportService.getSalesBook({
-            startDate: reportDateRange.start,
-            endDate: reportDateRange.end
-        });
-
+        Swal.fire({ title: 'Generando Libro de Ventas...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+        const res = await ReportService.getSalesBook({ startDate: reportDateRange.start, endDate: reportDateRange.end });
         const sales = res.data;
         Swal.close();
 
-        if (!sales || sales.length === 0) {
-            return Swal.fire('Vacío', 'No hay ventas fiscales en este rango', 'info');
-        }
+        if (!sales || sales.length === 0) return Swal.fire('Vacío', 'No hay ventas fiscales en este rango', 'info');
 
-        // ??? BLINDAJE: Sanitizaci¨®n estricta de la identidad del Contribuyente
-        const rawCompanyName = identity.companyName || identity.tradeName || 'BMS Digital';
-        const companyName = sanitizePDF(rawCompanyName);
+        const { rows, totals } = buildSalesBookDataset(sales, currentRate);
+        const companyName = sanitizePDF(identity.companyName || identity.tradeName || 'BMS Digital');
         const companyRif = sanitizePDF(identity.companyDocument || 'J-00000000-0');
 
-        // Usamos formato horizontal grande (legal o a4 apaisado) para que quepan las columnas fiscales
         const doc = new jsPDF('l', 'mm', 'legal');
         const pageWidth = doc.internal.pageSize.width;
-
-        const colors = {
-            header: [30, 41, 59],
-            bg: [248, 250, 252],
-            red: [220, 38, 38]
-        };
+        const colors = { header: [30, 41, 59], bg: [248, 250, 252], red: [220, 38, 38] };
 
         doc.setFillColor(...colors.header);
-        doc.rect(0, 0, pageWidth, 35, 'F');
-
+        doc.rect(0, 0, pageWidth, 34, 'F');
         doc.setFontSize(16);
         doc.setTextColor(255, 255, 255);
         doc.setFont('helvetica', 'bold');
-        doc.text('LIBRO DE VENTAS', 14, 12);
-
-        doc.setFontSize(10);
+        doc.text('LIBRO DE VENTAS (SENIAT)', 14, 12);
+        doc.setFontSize(9.5);
         doc.setFont('helvetica', 'normal');
-        doc.text('REGISTRO AUXILIAR DE VENTAS - EXPRESADO EN BOLIVARES', 14, 18);
-
+        doc.text('REGISTRO AUXILIAR DE VENTAS, DEBITO FISCAL Y RETENCIONES - EXPRESADO EN BOLIVARES', 14, 18);
         doc.setFontSize(9);
-        // ??? Textos libres de acentos para jsPDF
         doc.text(`Contribuyente: ${companyName}`, 14, 24);
         doc.text(`RIF: ${companyRif}`, 14, 29);
 
-        doc.text(`Periodo Fiscal:`, pageWidth - 14, 12, { align: 'right' });
+        doc.text('Periodo Fiscal:', pageWidth - 14, 12, { align: 'right' });
         doc.setFont('helvetica', 'bold');
         doc.text(`${new Date(reportDateRange.start + 'T00:00:00').toLocaleDateString('es-VE')} al ${new Date(reportDateRange.end + 'T00:00:00').toLocaleDateString('es-VE')}`, pageWidth - 14, 18, { align: 'right' });
 
         autoTable(doc, {
-            startY: 40,
+            startY: 39,
             head: [[
-                'FECHA', 'RIF/CI', 'RAZON SOCIAL', 'NRO FACTURA', 'NRO CONTROL', 'NRO N/CREDITO', 'MAQ. FISCAL',
-                `TOTAL VENTAS`, `EXENTO`, `BASE IMP.`, `IVA`, 'IGTF (3%)'
+                'FECHA', 'RIF/CI', 'RAZON SOCIAL', 'TIPO', 'NRO FACT.', 'NRO CONTROL', 'NRO N/C',
+                'TOTAL VENTAS', 'EXENTO', 'BASE IMP.', '%', 'IVA', 'IVA RET.', 'COMP. RET.', 'IGTF (3%)'
             ]],
-            body: sales.flatMap(s => {
-                const rate = parseFloat(s.tasa || currentRate || 1);
-
-                // ? 1. Calculamos el descuento y las bases brutas en Bs
-                const descuentoBs = parseFloat(s.discount_usd || 0) * rate;
-                const rawExentoBs = parseFloat(s.subtotal_exempt_usd || 0) * rate;
-                const rawBaseBs = parseFloat(s.subtotal_taxable_usd || 0) * rate;
-                const rawTotalBs = rawExentoBs + rawBaseBs;
-
-                // ? 2. Prorrateamos el descuento a las bases
-                let exentoBs = rawExentoBs;
-                let baseBs = rawBaseBs;
-
-                if (descuentoBs > 0 && rawTotalBs > 0) {
-                    const propExento = rawExentoBs / rawTotalBs;
-                    const propBase = rawBaseBs / rawTotalBs;
-                    exentoBs = rawExentoBs - (descuentoBs * propExento);
-                    baseBs = rawBaseBs - (descuentoBs * propBase);
-                }
-
-                // ? 3. Calculamos IVA sobre la base neta, e IGTF directo (Si iva_rate === 0, todo va a Exento)
-                const rowIvaRate = (s.iva_rate !== null && s.iva_rate !== undefined && s.iva_rate !== '') ? parseFloat(s.iva_rate) : 0.16;
-                if (rowIvaRate === 0 && baseBs > 0) {
-                    exentoBs += baseBs;
-                    baseBs = 0;
-                }
-                const ivaBs = baseBs * rowIvaRate;
-                const igtfBs = parseFloat(s.igtf_ves || (parseFloat(s.igtf_usd || 0) * rate));
-
-                // El Total de Ventas debe ser matem¨¢ticamente la suma de todas las bases y tributos
-                const totalBs = exentoBs + baseBs + ivaBs + igtfBs;
-
-                // ??? BLINDAJE: Sanitizamos el nombre del cliente para evitar roturas si escribieron con tildes
-                const cleanClientName = sanitizePDF(s.full_name || 'CONSUMIDOR FINAL');
-                const cleanIdNumber = sanitizePDF(s.id_number || 'GENERICO');
-
-                const rows = [];
-
-                // FILA 1: Factura Original (SIEMPRE en positivo, refleja que la venta ocurri¨® en el sistema)
-                rows.push([
-                    new Date(s.created_at).toLocaleDateString('es-VE'),
-                    cleanIdNumber,
-                    cleanClientName,
-                    s.invoice_number || '-',
-                    s.control_number || '-',
-                    '-',
-                    s.fiscal_machine_serial || '-',
-                    formatBs(totalBs),
-                    formatBs(exentoBs),
-                    formatBs(baseBs),
-                    formatBs(ivaBs),
-                    formatBs(igtfBs)
-                ]);
-
-                // FILA 2: Si fue ANULADA, se inyecta la Nota de Cr¨¦dito restando los montos
-                if (s.status === 'ANULADO') {
-                    // Si la m¨¢quina no dio un NRO de N/C fiscal, le asignamos uno de control interno para justificar la reversi¨®n
-                    const ncNumber = s.credit_note_number || `NC-${s.id}`;
-
-                    rows.push([
-                        new Date(s.created_at).toLocaleDateString('es-VE'),
-                        cleanIdNumber,
-                        cleanClientName,
-                        s.invoice_number, // Referencia a la factura que anula
-                        s.credit_note_control || s.control_number || '-',
-                        ncNumber,
-                        s.fiscal_machine_serial || '-',
-                        `-${formatBs(totalBs)}`,
-                        `-${formatBs(exentoBs)}`,
-                        `-${formatBs(baseBs)}`,
-                        `-${formatBs(ivaBs)}`,
-                        `-${formatBs(igtfBs)}`
-                    ]);
-                }
-
-                return rows;
-            }),
-            styles: { fontSize: 7, cellPadding: 2, overflow: 'linebreak' }, // Permite saltos de l¨ªnea autom¨¢ticos
-            headStyles: {
-                fillColor: colors.header,
-                textColor: 255,
-                fontStyle: 'bold',
-                halign: 'center'
-            },
+            body: rows.map(r => [
+                r.fecha, r.rif, r.razonSocial, r.tipo, r.factura, r.control, r.notaCredito,
+                formatBs(r.total), formatBs(r.exento), formatBs(r.base), r.alicuota,
+                formatBs(r.iva), formatBs(r.ivaRetenido), r.compRetencion, formatBs(r.igtf)
+            ]),
+            styles: { fontSize: 6.5, cellPadding: 1.8, overflow: 'linebreak' },
+            headStyles: { fillColor: colors.header, textColor: 255, fontStyle: 'bold', halign: 'center' },
             alternateRowStyles: { fillColor: colors.bg },
             columnStyles: {
-                0: { cellWidth: 22 },
+                0: { cellWidth: 18 },
                 1: { cellWidth: 20 },
-                2: { cellWidth: 50 }, // Ampliado para textos largos (Raz¨®n Social)
-                3: { halign: 'center' },
+                2: { cellWidth: 42 },
+                3: { halign: 'center', cellWidth: 13 },
                 4: { halign: 'center' },
                 5: { halign: 'center' },
-                6: { halign: 'center', fontSize: 6 },
+                6: { halign: 'center' },
                 7: { halign: 'right', fontStyle: 'bold' },
                 8: { halign: 'right' },
                 9: { halign: 'right' },
-                10: { halign: 'right' },
-                11: { halign: 'right' }
+                10: { halign: 'center', cellWidth: 10 },
+                11: { halign: 'right' },
+                12: { halign: 'right', textColor: [67, 56, 202] },
+                13: { halign: 'center', fontSize: 6 },
+                14: { halign: 'right' }
             },
-            // Estilo visual: Las Notas de Cr¨¦dito se pintar¨¢n de rojo
-            didParseCell: function (data) {
-                if (data.section === 'body') {
-                    const isCreditNoteRow = data.row.raw[5] !== '-';
-
-                    if (isCreditNoteRow) {
-                        data.cell.styles.textColor = colors.red; // Letra roja
-                        // Fondo rojo claro
-                        if (data.row.index % 2 === 0) data.cell.styles.fillColor = [254, 226, 226];
-                        else data.cell.styles.fillColor = [254, 202, 202];
-                    }
+            didParseCell: (data) => {
+                if (data.section === 'body' && data.row.raw[3] === '03-Anul') {
+                    data.cell.styles.textColor = colors.red;
+                    data.cell.styles.fillColor = data.row.index % 2 === 0 ? [254, 226, 226] : [254, 202, 202];
                 }
             }
         });
 
-        // ? RESUMEN ACUMULADO MENSUAL BLINDADO
-        let totalBase = 0;
-        let totalIva = 0;
-        let totalExento = 0;
-        let totalIgtf = 0;
-
-        sales.forEach(s => {
-            if (s.status === 'ANULADO') return;
-
-            const rate = parseFloat(s.tasa || currentRate || 1);
-            const descuentoBs = parseFloat(s.discount_usd || 0) * rate;
-            const rawExentoBs = parseFloat(s.subtotal_exempt_usd || 0) * rate;
-            const rawBaseBs = parseFloat(s.subtotal_taxable_usd || 0) * rate;
-            const rawTotalBs = rawExentoBs + rawBaseBs;
-
-            let exentoBs = rawExentoBs;
-            let baseBs = rawBaseBs;
-
-            if (descuentoBs > 0 && rawTotalBs > 0) {
-                const propExento = rawExentoBs / rawTotalBs;
-                const propBase = rawBaseBs / rawTotalBs;
-                exentoBs = rawExentoBs - (descuentoBs * propExento);
-                baseBs = rawBaseBs - (descuentoBs * propBase);
-            }
-
-            const sumIvaRate = (s.iva_rate !== null && s.iva_rate !== undefined && s.iva_rate !== '') ? parseFloat(s.iva_rate) : 0.16;
-            if (sumIvaRate === 0 && baseBs > 0) {
-                exentoBs += baseBs;
-                baseBs = 0;
-            }
-            totalBase += baseBs;
-            totalIva += baseBs * sumIvaRate;
-            totalExento += exentoBs;
-            totalIgtf += parseFloat(s.igtf_ves || (parseFloat(s.igtf_usd || 0) * rate));
-        });
-
-        let finalY = doc.lastAutoTable.finalY + 10;
+        let finalY = doc.lastAutoTable.finalY + 8;
+        if (finalY > 130) { doc.addPage(); finalY = 20; }
 
         doc.setFontSize(10);
         doc.setTextColor(0);
         doc.setFont('helvetica', 'bold');
-        doc.text(`RESUMEN DEL PERIODO (En Bolivares):`, 14, finalY);
+        doc.text('RESUMEN DEL PERIODO - FORMA 30 SENIAT (En Bolivares):', 14, finalY);
 
         autoTable(doc, {
-            startY: finalY + 2,
-            head: [['CONCEPTO', 'BASE IMPONIBLE', `DEBITO FISCAL (IVA)`]],
+            startY: finalY + 3,
+            head: [['CONCEPTO TRIBUTARIO', 'BASE IMPONIBLE (Bs)', 'DEBITO FISCAL / TRIBUTO (Bs)']],
             body: [
-                ['Ventas Internas No Gravadas (Exentas)', formatBs(totalExento), '0,00'],
-                [`Ventas Internas Gravadas (IVA)`, formatBs(totalBase), formatBs(totalIva)],
-                ['Percepcion IGTF (3%)', '0,00', formatBs(totalIgtf)],
-                ['TOTALES', formatBs(totalBase + totalExento), formatBs(totalIva + totalIgtf)]
+                ['Ventas Internas No Gravadas (Exentas)', formatBs(totals.exento), '0,00'],
+                ['Ventas Internas Gravadas - Alicuota General (16%)', formatBs(totals.base16), formatBs(totals.iva16)],
+                ['Ventas Internas Gravadas - Alicuota Reducida (8%)', formatBs(totals.base8), formatBs(totals.iva8)],
+                ['SUBTOTAL VENTAS Y DEBITO FISCAL (IVA)', formatBs(totals.exento + totals.totalBaseGravada), formatBs(totals.totalDebitoFiscal)],
+                ['(-) IVA Retenido por Compradores (Agentes de Retencion)', '0,00', totals.ivaRetenido > 0 ? `-${formatBs(totals.ivaRetenido)}` : '0,00'],
+                ['(=) NETO DEBITO FISCAL DEL PERIODO', formatBs(totals.totalBaseGravada), formatBs(totals.netoDebitoFiscal)],
+                ['Percepcion IGTF (3%) - Declaracion Separada', '0,00', formatBs(totals.igtf)]
             ],
             theme: 'grid',
             styles: { fontSize: 8, cellPadding: 2 },
             headStyles: { fillColor: [220, 220, 220], textColor: 0, fontStyle: 'bold' },
-            columnStyles: {
-                1: { halign: 'right' },
-                2: { halign: 'right' }
+            columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } },
+            didParseCell: (data) => {
+                if (data.section === 'body' && (data.row.index === 3 || data.row.index === 5)) {
+                    data.cell.styles.fontStyle = 'bold';
+                    data.cell.styles.fillColor = [241, 245, 249];
+                }
             },
-            tableWidth: 160,
+            tableWidth: 185,
             margin: { left: 14 }
         });
 
-        const bottomY = doc.lastAutoTable.finalY + 10;
+        const bottomY = doc.lastAutoTable.finalY + 12;
         doc.setFontSize(7);
-        doc.setTextColor(150);
-        doc.text("Registro sin tachaduras ni enmiendas. Expresado en moneda de curso legal (Bs.) conforme a la normativa tributaria vigente.", 14, bottomY);
-
+        doc.setTextColor(130);
+        doc.text('Registro sin tachaduras ni enmiendas conforme a la Providencia Administrativa SNAT/2011/0071 y Reglamento de la Ley de IVA.', 14, bottomY);
         doc.setDrawColor(0);
-        doc.line(200, bottomY, 300, bottomY);
-        doc.text("Firma del Contribuyente / Rep. Legal", 230, bottomY + 4);
+        doc.line(230, bottomY, 330, bottomY);
+        doc.text('Firma del Contribuyente / Rep. Legal', 255, bottomY + 4);
 
-        doc.save(`Libro_Ventas_${reportDateRange.start}_al_${reportDateRange.end}.pdf`);
-
+        doc.save(`Libro_Ventas_SENIAT_${reportDateRange.start}_al_${reportDateRange.end}.pdf`);
     } catch (error) {
-        console.error('QA Error:', error);
+        console.error('Error Libro de Ventas PDF:', error);
         Swal.fire('Error', 'No se pudo generar el Libro de Ventas en PDF', 'error');
     }
 };
 
-// --- FUNCI¨®N INTELIGENTE PARA EXPORTAR EXCEL NATIVO (MARCA BLANCA / UX PRO / ANCHOS AMPLIOS) ---
+// --- NUEVO: EXPORTAR LIBRO DE VENTAS SENIAT EN EXCEL (.xls) PARA CONTABILIDAD ---
+export const exportSalesBookExcel = async (reportDateRange, ReportService, identity = {}, currentRate = 0) => {
+    try {
+        Swal.fire({ title: 'Exportando Libro a Excel...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+        const res = await ReportService.getSalesBook({ startDate: reportDateRange.start, endDate: reportDateRange.end });
+        const sales = res.data;
+        Swal.close();
+
+        if (!sales || sales.length === 0) return Swal.fire('Vacío', 'No hay ventas fiscales en este rango', 'info');
+
+        const { rows, totals } = buildSalesBookDataset(sales, currentRate);
+        const companyName = sanitizePDF(identity.companyName || identity.tradeName || 'BMS Digital');
+        const companyRif = sanitizePDF(identity.companyDocument || 'J-00000000-0');
+        const fmtNum = (n) => Number(n || 0).toFixed(2).replace('.', ',');
+
+        const html = `
+            <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">
+            <head><meta charset="utf-8"><style>
+                table { border-collapse: collapse; font-family: Calibri, sans-serif; font-size: 10pt; }
+                th { background: #1e293b; color: #ffffff; font-weight: bold; padding: 6px 10px; border: 1px solid #cbd5e1; text-align: center; }
+                td { padding: 5px 8px; border: 1px solid #cbd5e1; }
+                .num { text-align: right; mso-number-format:"#,##0.00"; }
+                .txt { mso-number-format:"\\@"; }
+                .anul { color: #dc2626; background: #fee2e2; }
+                .bold { font-weight: bold; background: #f1f5f9; }
+            </style></head>
+            <body>
+                <h3>LIBRO DE VENTAS - ${companyName} (${companyRif})</h3>
+                <p>Periodo: ${reportDateRange.start} al ${reportDateRange.end} | Expresado en Bolivares (Bs)</p>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>FECHA</th><th>RIF/CI</th><th>RAZON SOCIAL</th><th>TIPO</th>
+                            <th>NRO FACTURA</th><th>NRO CONTROL</th><th>NRO N/CREDITO</th>
+                            <th>TOTAL VENTAS</th><th>EXENTO</th><th>BASE IMP.</th><th>% IVA</th>
+                            <th>IVA (Bs)</th><th>IVA RETENIDO</th><th>COMP. RETENCION</th><th>IGTF (3%)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rows.map(r => `
+                            <tr class="${r.isCreditNote ? 'anul' : ''}">
+                                <td class="txt">${r.fecha}</td>
+                                <td class="txt">${r.rif}</td>
+                                <td class="txt">${r.razonSocial}</td>
+                                <td class="txt">${r.tipo}</td>
+                                <td class="txt">${r.factura}</td>
+                                <td class="txt">${r.control}</td>
+                                <td class="txt">${r.notaCredito}</td>
+                                <td class="num">${fmtNum(r.total)}</td>
+                                <td class="num">${fmtNum(r.exento)}</td>
+                                <td class="num">${fmtNum(r.base)}</td>
+                                <td class="txt">${r.alicuota}</td>
+                                <td class="num">${fmtNum(r.iva)}</td>
+                                <td class="num">${fmtNum(r.ivaRetenido)}</td>
+                                <td class="txt">${r.compRetencion}</td>
+                                <td class="num">${fmtNum(r.igtf)}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+                <br/>
+                <h4>RESUMEN DEL PERIODO (FORMA 30 SENIAT)</h4>
+                <table>
+                    <thead>
+                        <tr><th>CONCEPTO</th><th>BASE IMPONIBLE (Bs)</th><th>DEBITO FISCAL / TRIBUTO (Bs)</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Ventas Internas No Gravadas (Exentas)</td><td class="num">${fmtNum(totals.exento)}</td><td class="num">0,00</td></tr>
+                        <tr><td>Ventas Internas Gravadas - Alicuota General (16%)</td><td class="num">${fmtNum(totals.base16)}</td><td class="num">${fmtNum(totals.iva16)}</td></tr>
+                        <tr><td>Ventas Internas Gravadas - Alicuota Reducida (8%)</td><td class="num">${fmtNum(totals.base8)}</td><td class="num">${fmtNum(totals.iva8)}</td></tr>
+                        <tr class="bold"><td>SUBTOTAL VENTAS Y DEBITO FISCAL</td><td class="num">${fmtNum(totals.exento + totals.totalBaseGravada)}</td><td class="num">${fmtNum(totals.totalDebitoFiscal)}</td></tr>
+                        <tr><td>(-) IVA Retenido por Compradores</td><td class="num">0,00</td><td class="num">${totals.ivaRetenido > 0 ? `-${fmtNum(totals.ivaRetenido)}` : '0,00'}</td></tr>
+                        <tr class="bold"><td>(=) NETO DEBITO FISCAL DEL PERIODO</td><td class="num">${fmtNum(totals.totalBaseGravada)}</td><td class="num">${fmtNum(totals.netoDebitoFiscal)}</td></tr>
+                        <tr><td>Percepcion IGTF (3%) - Declaracion Separada</td><td class="num">0,00</td><td class="num">${fmtNum(totals.igtf)}</td></tr>
+                    </tbody>
+                </table>
+            </body></html>
+        `;
+
+        const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `Libro_Ventas_SENIAT_${reportDateRange.start}_al_${reportDateRange.end}.xls`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    } catch (error) {
+        console.error('Error exportando Libro Excel:', error);
+        Swal.fire('Error', 'No se pudo exportar el Libro de Ventas a Excel', 'error');
+    }
+};
+
+// --- FUNCIÓN INTELIGENTE PARA EXPORTAR EXCEL NATIVO (MARCA BLANCA / UX PRO / ANCHOS AMPLIOS) ---
 export const downloadCSV = (data, fileName, bcvRate) => {
     if (!data || data.length === 0) return Swal.fire('Vacío', 'No hay datos para exportar', 'info');
 
@@ -997,21 +1051,29 @@ export const downloadCSV = (data, fileName, bcvRate) => {
         });
 
     } else {
-        orderedHeaders = ["Nro Factura", "Fecha", "Cliente", "Documento", "Items", "Estado", "Pago", "Total Ref", `Total ${tenantConfig.primaryCurrency}`];
-        rowMapper = (row) => ({
-            "Nro Factura": row.id || row.sale_id,
-            "Fecha": new Date(row.created_at).toLocaleString('es-VE'),
-            "Cliente": row.full_name || row.client_name || 'Consumidor Final',
-            "Documento": row.client_id || row.id_number || 'N/A',
-            "Items": row.items_comprados || 'Sin detalle',
-            "Estado": row.status,
-            "Pago": row.payment_method,
-            "Total Ref": formatExcel(row.total_usd),
-            [`Total ${tenantConfig.primaryCurrency}`]: formatExcel(row.total_ves)
-        });
+        orderedHeaders = ["Doc. Legal / Ref", "Control", "Fecha", "Cliente", "Documento", "Items", "Estado", "Pago", "IGTF (Bs)", "Total Ref", `Total ${tenantConfig.primaryCurrency}`];
+        rowMapper = (row) => {
+            const igtfUsd = parseFloat(row.igtf_usd || 0);
+            const rate = parseFloat(row.bcv_rate_snapshot || bcvRate || 0);
+            const igtfVes = parseFloat(row.igtf_ves || (igtfUsd * rate) || 0);
+            const realUsd = parseFloat(row.total_usd || 0) + igtfUsd;
+            const realVes = parseFloat(row.total_ves || 0) + igtfVes;
+            return {
+                "Doc. Legal / Ref": row.fiscal_invoice_number || row.correlativo_interno || row.id || row.sale_id,
+                "Control": row.fiscal_control_number || row.control_number || '-',
+                "Fecha": new Date(row.created_at).toLocaleString('es-VE'),
+                "Cliente": row.full_name || row.client_name || 'Consumidor Final',
+                "Documento": row.client_id || row.id_number || 'N/A',
+                "Items": row.items_comprados || 'Sin detalle',
+                "Estado": row.status,
+                "Pago": row.payment_method,
+                "IGTF (Bs)": formatExcel(igtfVes),
+                "Total Ref": formatExcel(realUsd),
+                [`Total ${tenantConfig.primaryCurrency}`]: formatExcel(realVes)
+            };
+        };
     }
 
-    // ?? CONSTRUCCI¨®N DE TABLA HTML NATIVA (Fuerza anchos amplios y evita recortes en Excel)
     let htmlTable = `
         <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
         <head>
@@ -1020,15 +1082,13 @@ export const downloadCSV = (data, fileName, bcvRate) => {
                 table { border-collapse: collapse; width: 100%; font-family: Calibri, sans-serif; font-size: 11pt; }
                 th { background-color: #1e293b; color: #ffffff; font-weight: bold; text-align: center; padding: 8px 12px; border: 1px solid #cbd5e1; }
                 td { padding: 6px 10px; border: 1px solid #cbd5e1; vertical-align: middle; }
-                .text { mso-number-format:"\\@"; }
-                .number { mso-number-format:"#,##0.00"; text-align: right; }
-                /* Anchos generosos predeterminados para que no salgan cortadas las descripciones o categor¨ªas */
-                .col-codigo { width: 120px; text-align: center; }
-                .col-categoria { width: 180px; }
-                .col-producto { width: 320px; }
-                .col-unidad { width: 90px; text-align: center; }
-                .col-cantidad { width: 110px; text-align: right; }
-                .col-monto { width: 140px; text-align: right; }
+                .txt { mso-number-format:"\\@"; }
+                .txt-center { mso-number-format:"\\@"; text-align: center; width: 120px; }
+                .txt-cat { mso-number-format:"\\@"; width: 180px; }
+                .txt-prod { mso-number-format:"\\@"; width: 320px; }
+                .num { mso-number-format:"#,##0.00"; text-align: right; width: 140px; }
+                .qty { mso-number-format:"#,##0.000"; text-align: right; width: 110px; }
+                .int { mso-number-format:"0"; text-align: center; width: 110px; }
             </style>
         </head>
         <body>
@@ -1048,14 +1108,16 @@ export const downloadCSV = (data, fileName, bcvRate) => {
             let value = mappedRow[header];
             if (value === null || value === undefined) value = '';
 
-            // Asignamos clases de ancho seg¨²n la columna
-            let cssClass = "text";
-            if (idx === 0) cssClass += " col-codigo";
-            else if (idx === 1) cssClass += " col-categoria";
-            else if (idx === 2) cssClass += " col-producto";
-            else if (idx === 3) cssClass += " col-unidad";
-            else if (idx === 4) cssClass += " col-cantidad";
-            else if (idx >= 5) cssClass += " number col-monto";
+           const isIntCol = /TRANSACCIONES/i.test(header);
+            const isQtyCol = /CANTIDAD|SALDO/i.test(header);
+            const isNumericCol = /TOTAL|COSTO|IGTF/i.test(header);
+            let cssClass = "txt";
+            if (isIntCol) cssClass = "int";
+            else if (isQtyCol) cssClass = "qty";
+            else if (isNumericCol) cssClass = "num";
+            else if (idx === 0) cssClass = "txt-center";
+            else if (/ITEMS|PRODUCTO|DESCRIPCION/i.test(header)) cssClass = "txt-prod";
+            else if (/CATEGORIA|CLIENTE/i.test(header)) cssClass = "txt-cat";
 
             htmlTable += `<td class="${cssClass}">${String(value)}</td>`;
         });
@@ -1069,7 +1131,6 @@ export const downloadCSV = (data, fileName, bcvRate) => {
         </html>
     `;
 
-    // Cambiamos la extensi¨®n a .xls para que Excel lo abra de forma nativa con los anchos y estilos aplicados
     const blob = new Blob([htmlTable], { type: 'application/vnd.ms-excel;charset=utf-8;' });
     const link = document.createElement("a");
     const url = URL.createObjectURL(blob);

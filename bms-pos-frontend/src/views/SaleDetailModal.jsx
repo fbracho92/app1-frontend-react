@@ -1,6 +1,6 @@
 import React from 'react';
 import Swal from 'sweetalert2';
-import { SystemService } from '../api/services'; // Asegúrate de que la ruta sea correcta
+import { SystemService, SaleService } from '../api/services'; // Asegúrate de que la ruta sea correcta
 
 export const SaleDetailModal = ({
     selectedSaleDetail,
@@ -277,6 +277,100 @@ export const SaleDetailModal = ({
             }
         }
     };
+	
+	const hasRetention = parseFloat(selectedSaleDetail.iva_retention_usd || 0) > 0;
+    const canRegisterRetention = isFiscalDoc && !isAnulado && (selectedSaleDetail.taxBreakdown?.ivaUSD > 0);
+
+    const handleRegisterRetention = async () => {
+        const ivaUsd = parseFloat(selectedSaleDetail.taxBreakdown?.ivaUSD || 0);
+        const defaultDate = selectedSaleDetail.iva_retention_date
+            ? String(selectedSaleDetail.iva_retention_date).split('T')[0]
+            : new Date().toISOString().split('T')[0];
+
+        const { value: formValues } = await Swal.fire({
+            title: '<h3 class="text-xl font-black text-slate-800">Comprobante de Retención IVA</h3>',
+            html: `
+                <div class="text-left font-sans space-y-4 mt-3">
+                    <div class="bg-blue-50 border border-blue-100 rounded-xl p-3 text-xs text-blue-800">
+                        <p class="font-bold">IVA de esta factura: Ref ${ivaUsd.toFixed(2)} (Bs ${(ivaUsd * rateVal).toLocaleString('es-VE', { minimumFractionDigits: 2 })})</p>
+                        <p class="text-[10px] text-blue-600 mt-0.5">Se reflejará automáticamente en el Libro de Ventas (Forma 30 SENIAT).</p>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">N° Comprobante (14 dígitos SENIAT)</label>
+                        <input id="swal-ret-voucher" value="${selectedSaleDetail.iva_retention_voucher || ''}" maxlength="20" placeholder="Ej: 20261200000001" class="w-full p-3 rounded-xl border border-slate-300 font-mono font-bold text-sm uppercase outline-none focus:border-blue-500" />
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Fecha Comprobante</label>
+                            <input id="swal-ret-date" type="date" value="${defaultDate}" class="w-full p-3 rounded-xl border border-slate-300 font-bold text-xs outline-none focus:border-blue-500" />
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">% Retenido</label>
+                            <select id="swal-ret-pct" class="w-full p-3 rounded-xl border border-slate-300 font-bold text-xs bg-white outline-none focus:border-blue-500">
+                                <option value="75" ${Number(selectedSaleDetail.iva_retention_pct) !== 100 ? 'selected' : ''}>75% (Estándar)</option>
+                                <option value="100" ${Number(selectedSaleDetail.iva_retention_pct) === 100 ? 'selected' : ''}>100% (Especial)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            `,
+            showCancelButton: true,
+            confirmButtonText: 'Guardar Retención',
+            cancelButtonText: 'Cancelar',
+            buttonsStyling: false,
+            customClass: {
+                popup: 'rounded-3xl p-5',
+                confirmButton: 'bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-5 rounded-xl text-xs uppercase tracking-wider',
+                cancelButton: 'bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-3 px-5 rounded-xl text-xs uppercase tracking-wider',
+                actions: 'flex gap-3 mt-5 w-full justify-end'
+            },
+            preConfirm: () => {
+                const voucher = document.getElementById('swal-ret-voucher').value.trim();
+                const date = document.getElementById('swal-ret-date').value;
+                const percentage = Number(document.getElementById('swal-ret-pct').value);
+                if (!voucher || voucher.length < 8) {
+                    Swal.showValidationMessage('Ingrese el número de comprobante (mínimo 8 caracteres, formato SENIAT 14 dígitos).');
+                    return false;
+                }
+                if (!date) {
+                    Swal.showValidationMessage('Seleccione la fecha del comprobante.');
+                    return false;
+                }
+                return { voucher, date, percentage };
+            }
+        });
+
+        if (formValues) {
+            try {
+                Swal.fire({ title: 'Registrando Retención...', didOpen: () => Swal.showLoading(), allowOutsideClick: false });
+                const res = await SaleService.registerRetention(selectedSaleDetail.id, formValues);
+                const updated = res.data?.data || {};
+
+                setSelectedSaleDetail(prev => ({
+                    ...prev,
+                    status: updated.status || prev.status,
+                    iva_retention_voucher: updated.iva_retention_voucher,
+                    iva_retention_date: updated.iva_retention_date,
+                    iva_retention_pct: parseFloat(updated.iva_retention_pct || 0),
+                    iva_retention_usd: parseFloat(updated.iva_retention_usd || 0),
+                    iva_retention_ves: parseFloat(updated.iva_retention_ves || 0)
+                }));
+
+                if (typeof onSuccess === 'function') onSuccess();
+
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Retención Registrada',
+                    text: `Comp. ${updated.iva_retention_voucher} guardado y vinculado al Libro de Ventas.`,
+                    timer: 2200,
+                    showConfirmButton: false,
+                    customClass: { popup: 'rounded-3xl' }
+                });
+            } catch (error) {
+                Swal.fire('Error', error.response?.data?.error || 'No se pudo registrar la retención.', 'error');
+            }
+        }
+    };
 
     return (
         <div className="fixed inset-0 z-[90] bg-[#020617]/80 backdrop-blur-xl flex items-center justify-center p-4 animate-fade-in font-sans antialiased">
@@ -471,6 +565,18 @@ export const SaleDetailModal = ({
                                 <span className="font-bold text-blue-600">Ref {selectedSaleDetail.taxBreakdown.ivaUSD.toFixed(2)}</span>
                             </div>
                         )}
+                        {hasRetention && (
+                            <div className="flex justify-between items-center pt-2 border-t border-indigo-100 bg-indigo-50/60 p-2 rounded-xl">
+                                <div>
+                                    <span className="font-bold text-indigo-700 block">(-) Retención IVA ({Number(selectedSaleDetail.iva_retention_pct).toFixed(0)}%)</span>
+                                    <span className="text-[9px] font-mono text-indigo-500">Comp: {selectedSaleDetail.iva_retention_voucher}</span>
+                                </div>
+                                <div className="text-right">
+                                    <span className="font-black text-indigo-700 block">Ref {parseFloat(selectedSaleDetail.iva_retention_usd).toFixed(2)}</span>
+                                    <span className="text-[9px] font-mono text-indigo-500">Bs {parseFloat(selectedSaleDetail.iva_retention_ves || 0).toLocaleString('es-VE', { minimumFractionDigits: 2 })}</span>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -485,6 +591,15 @@ export const SaleDetailModal = ({
                         >
                             <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                             <span className="tracking-widest uppercase text-xs">Convertir a Factura Fiscal</span>
+                        </button>
+                    )}
+					
+					{canRegisterRetention && (
+                        <button
+                            onClick={handleRegisterRetention}
+                            className="w-full py-3 px-4 rounded-xl font-bold text-[11px] uppercase tracking-widest border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white transition-all flex items-center justify-center gap-2"
+                        >
+                            <span>🛡️</span> {hasRetention ? 'Editar Comprobante Retención IVA' : 'Registrar Retención IVA (75%/100%)'}
                         </button>
                     )}
 

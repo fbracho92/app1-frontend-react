@@ -713,4 +713,87 @@ const billDeliveryNote = async (saleId, fiscalData, empresaId) => {
     }
 };
 
-module.exports = { createSale, getSaleById, payCredit, payAllCustomerCredits, voidSale, billDeliveryNote };
+// 🛡️ REGISTRO DE RETENCIÓN DE IVA SUFRIDA (AGENTE DE RETENCIÓN SENIAT)
+const registerIvaRetention = async (saleId, payload, empresaId) => {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+
+        const voucher = String(payload.voucher || '').trim().toUpperCase();
+        const retentionDate = payload.date || new Date().toISOString().split('T')[0];
+        const percentage = parseFloat(payload.percentage);
+
+        if (!voucher || voucher.length < 8) {
+            throw new Error('Ingrese un número de comprobante de retención válido (Ej: 20261200000001).');
+        }
+        if (![75, 100].includes(percentage)) {
+            throw new Error('El porcentaje de retención legal del SENIAT debe ser 75% o 100%.');
+        }
+
+        const saleRes = await client.query(
+            `SELECT id, invoice_type, status, iva_usd, total_usd, amount_paid_usd, bcv_rate_snapshot, iva_retention_usd
+             FROM sales
+             WHERE id = $1 AND empresa_id = $2
+             FOR UPDATE`,
+            [saleId, empresaId]
+        );
+
+        if (saleRes.rows.length === 0) throw new Error('Factura no encontrada.');
+        const sale = saleRes.rows[0];
+
+        if (!['FISCAL', 'FORMA_LIBRE', 'ELECTRONIC', 'ELECTRONIC_BILLING'].includes(sale.invoice_type)) {
+            throw new Error('Solo se puede registrar retención de IVA a facturas fiscales legales.');
+        }
+        if (sale.status === 'ANULADO') {
+            throw new Error('No se puede registrar retención a una factura anulada.');
+        }
+
+        const ivaUsd = parseFloat(sale.iva_usd || 0);
+        if (ivaUsd <= 0) {
+            throw new Error('Esta factura no tiene IVA gravado (0%) para retener.');
+        }
+
+        const rate = parseFloat(sale.bcv_rate_snapshot || 1);
+        const retentionUsd = parseFloat((ivaUsd * (percentage / 100)).toFixed(2));
+        const retentionVes = parseFloat((retentionUsd * rate).toFixed(2));
+
+        // Si es venta a crédito y es el primer registro de retención, abonamos el IVA retenido al saldo
+        let newAmountPaid = parseFloat(sale.amount_paid_usd || 0);
+        let newStatus = sale.status;
+        const alreadyHadRetention = parseFloat(sale.iva_retention_usd || 0) > 0;
+
+        if (!alreadyHadRetention && (sale.status === 'PENDIENTE' || sale.status === 'PARCIAL')) {
+            const totalUsd = parseFloat(sale.total_usd || 0);
+            newAmountPaid = parseFloat(Math.min(totalUsd, newAmountPaid + retentionUsd).toFixed(2));
+            newStatus = (totalUsd - newAmountPaid) <= 0.05 ? 'PAGADO' : 'PARCIAL';
+        }
+
+        const updated = await client.query(
+            `UPDATE sales
+             SET iva_retention_voucher = $1,
+                 iva_retention_date = $2,
+                 iva_retention_pct = $3,
+                 iva_retention_usd = $4,
+                 iva_retention_ves = $5,
+                 amount_paid_usd = $6,
+                 status = $7
+             WHERE id = $8 AND empresa_id = $9
+             RETURNING id, status, amount_paid_usd, iva_retention_voucher, iva_retention_date, iva_retention_pct, iva_retention_usd, iva_retention_ves`,
+            [voucher, retentionDate, percentage, retentionUsd, retentionVes, newAmountPaid, newStatus, saleId, empresaId]
+        );
+
+        await client.query('COMMIT');
+        return {
+            success: true,
+            message: 'Comprobante de retención de IVA registrado correctamente.',
+            data: updated.rows[0]
+        };
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+};
+
+module.exports = { createSale, getSaleById, payCredit, payAllCustomerCredits, voidSale, billDeliveryNote, registerIvaRetention };

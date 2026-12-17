@@ -325,6 +325,8 @@ const getSalesDetail = async (startDate, endDate, search, registerId, empresaId)
         SELECT s.id, s.correlativo_interno, s.created_at, COALESCE(c.full_name, 'Consumidor Final') as client_name,
             COALESCE(c.id_number, 'N/A') as client_id, s.payment_method, s.status, s.invoice_type, 
             s.total_usd, s.total_ves, s.bcv_rate_snapshot,
+            s.igtf_usd, s.igtf_ves,
+            s.iva_retention_voucher, s.iva_retention_usd, s.iva_retention_ves,
             s.fiscal_invoice_number, s.fiscal_control_number, s.credit_note_number, s.credit_note_control, s.control_number,
             cr.serie AS serie, cr.name AS name_caja,
             (SELECT STRING_AGG(CONCAT(p.name, ' (', si.quantity, ')'), ', ') 
@@ -398,6 +400,11 @@ const getSalesBook = async (startDate, endDate, registerId, empresaId) => { // ð
             s.iva_rate,
             s.igtf_usd,
             s.igtf_ves,
+            s.iva_retention_voucher,
+            s.iva_retention_date,
+            s.iva_retention_pct,
+            s.iva_retention_usd,
+            s.iva_retention_ves,
             cr.serie AS serie
         FROM sales s 
         LEFT JOIN customers c ON s.customer_id = c.id

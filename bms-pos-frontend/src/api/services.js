@@ -20,6 +20,8 @@ export const SaleService = {
 
     // 🚨 FASE 5 (SAAS MULTI-MODAL): Nuevo Endpoint para formalizar Notas de Entrega a Facturas
     billDeliveryNote: (id, payload) => apiClient.put(`/sales/${id}/formalizar`, payload),
+	
+	registerRetention: (id, data) => apiClient.post(`/sales/${id}/retention`, data),
 };
 
 export const ProviderService = {

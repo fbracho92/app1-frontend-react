@@ -1028,6 +1028,13 @@ useEffect(() => {
         user?.identity || tenantBrand, 
         bcvRate
     );
+	
+	const exportSalesBookExcel = () => DocGen.exportSalesBookExcel(
+    reportDateRange,
+    ReportService,
+    user?.identity || tenantBrand,
+    bcvRate
+);
     
     const downloadCSV = (data, fileName) => DocGen.downloadCSV(data, fileName, bcvRate);
     
@@ -1564,6 +1571,7 @@ useEffect(() => {
                     showSaleDetail={showSaleDetail}
                     downloadCSV={downloadCSV}
                     printSalesBookPDF={printSalesBookPDF}
+					exportSalesBookExcel={exportSalesBookExcel}
                     printLegalDebtReport={printLegalDebtReport}
                     printInventoryAuditPDF={printInventoryAuditPDF}
                     printPhysicalCountReport={printPhysicalCountReport}
@@ -1738,12 +1746,16 @@ useEffect(() => {
          />
             
             {/* --- MODAL DETALLE VENTA --- */}
-            <SaleDetailModal
-            selectedSaleDetail={selectedSaleDetail}
-            setSelectedSaleDetail={setSelectedSaleDetail}
-            handlePrintTicket={handlePrintTicket}
-            handleVoidSale={handleVoidSale}
-            />
+			<SaleDetailModal
+				selectedSaleDetail={selectedSaleDetail}
+				setSelectedSaleDetail={setSelectedSaleDetail}
+				handlePrintTicket={handlePrintTicket}
+				handleVoidSale={handleVoidSale}
+			onSuccess={() => {
+				fetchData();
+				if (reportTab === 'SALES') fetchSalesDetail();
+			}}
+		 />
 
             {/* --- MODAL DE ALERTA DE STOCK BAJO --- */}
          <StockAlertModal

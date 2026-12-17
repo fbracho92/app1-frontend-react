@@ -33,6 +33,7 @@ export const AdvancedReportsView = memo(({
     showSaleDetail,
     downloadCSV,
     printSalesBookPDF,
+	exportSalesBookExcel,
     printLegalDebtReport,
     printInventoryAuditPDF,
     printPhysicalCountReport,
@@ -229,7 +230,7 @@ export const AdvancedReportsView = memo(({
                                             Ref {(() => {
                                                 const total = analyticsData.salesOverTime.reduce((acc, day) => acc + parseFloat(day.total_usd), 0);
                                                 const count = analyticsData.salesOverTime.reduce((acc, day) => acc + parseInt(day.tx_count || 0), 0);
-                                                return count > 0 ? (total / count).toLocaleString('es-VE', { minimumFractionDigits: 2 }) : '0.00';
+                                                return count > 0 ? (total / count).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00';
                                             })()}
                                         </p>
                                         <p className="text-slate-400 text-sm font-medium">Promedio por Venta</p>
@@ -433,7 +434,7 @@ export const AdvancedReportsView = memo(({
                                 onClick={() => downloadCSV(detailedSales, 'Reporte_Ventas')}
                                 className="!bg-green-600 hover:!bg-green-700 !px-4 !py-2.5 text-sm whitespace-nowrap w-full md:w-auto"
                             >
-                                <span>📥</span> Exportar Excel (.csv)
+                                <span>📥</span> Exportar Excel (.xls)
                             </Button>
                         </div>
                     </div>
@@ -538,8 +539,19 @@ export const AdvancedReportsView = memo(({
                                                                 {sale.payment_method || sale["Metodo Pago"]}
                                                             </span>
                                                         </td>
-                                                        <td className="px-6 py-4 text-right font-medium text-gray-500">Bs {parseFloat(sale.total_ves || sale["Total Bs"]).toLocaleString('es-VE', { minimumFractionDigits: 2 })}</td>
-                                                        <td className="px-6 py-4 text-right"><span className="font-black text-slate-800 text-sm bg-slate-100 px-2 py-1 rounded">Ref {parseFloat(sale.total_usd || sale["Total USD"]).toFixed(2)}</span></td>
+                                                        {(() => {
+                                                            const saleIgtfUsd = parseFloat(sale.igtf_usd || 0);
+                                                            const saleRate = parseFloat(sale.bcv_rate_snapshot || bcvRate || 0);
+                                                            const saleIgtfVes = parseFloat(sale.igtf_ves || (saleIgtfUsd * saleRate) || 0);
+                                                            const realTotalUsd = parseFloat(sale.total_usd || sale["Total USD"] || 0) + saleIgtfUsd;
+                                                            const realTotalVes = parseFloat(sale.total_ves || sale["Total Bs"] || 0) + saleIgtfVes;
+                                                            return (
+                                                                <>
+                                                                    <td className="px-6 py-4 text-right font-medium text-gray-500">Bs {realTotalVes.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                                                    <td className="px-6 py-4 text-right"><span className="font-black text-slate-800 text-sm bg-slate-100 px-2 py-1 rounded">Ref {realTotalUsd.toFixed(2)}</span></td>
+                                                                </>
+                                                            );
+                                                        })()}
                                                         <td className="px-6 py-4 text-center">
                                                             <span className={`px-2 py-1 rounded text-[10px] font-bold ${(sale.status || sale["Estado"]) === 'PAGADO' ? 'bg-green-100 text-green-700' : (sale.status || sale["Estado"]) === 'PENDIENTE' ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-700'}`}>
                                                                 {sale.status || sale["Estado"]}
@@ -921,9 +933,14 @@ export const AdvancedReportsView = memo(({
                                 </div>
                             </div>
                             
-                            <button onClick={printSalesBookPDF} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-lg shadow-blue-200 active:scale-95 transition-all mt-auto">
-                                Descargar Libro PDF
-                            </button>
+                            <div className="flex flex-col gap-2 mt-auto">
+                           <button onClick={printSalesBookPDF} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-lg shadow-blue-200 active:scale-95 transition-all">
+                               📘 Descargar Libro PDF
+                           </button>
+                           <button onClick={exportSalesBookExcel} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl shadow-md shadow-emerald-100 active:scale-95 transition-all text-sm">
+                               📊 Exportar Libro Excel (.xls)
+                           </button>
+                       </div>
                         </div>
 
                         {/* TARJETA 2: ESTADO DE CUENTA */}
