@@ -279,25 +279,35 @@ export const SaleDetailModal = ({
     };
 	
 	const hasRetention = parseFloat(selectedSaleDetail.iva_retention_usd || 0) > 0;
-    const canRegisterRetention = isFiscalDoc && !isAnulado && (selectedSaleDetail.taxBreakdown?.ivaUSD > 0);
+    const rawClientId = String(selectedSaleDetail.id_number || '').trim().toUpperCase();
+	const isGenericClient = !rawClientId || rawClientId === 'S/I' || rawClientId.includes('00000000');
+	const canRegisterRetention = isFiscalDoc && !isAnulado && !isGenericClient && (selectedSaleDetail.taxBreakdown?.ivaUSD > 0);
 
     const handleRegisterRetention = async () => {
         const ivaUsd = parseFloat(selectedSaleDetail.taxBreakdown?.ivaUSD || 0);
+        const rowIvaRate = selectedSaleDetail.taxBreakdown?.ivaRate !== undefined
+            ? Number(selectedSaleDetail.taxBreakdown.ivaRate)
+            : 0.16;
+        const baseVes = parseFloat(((selectedSaleDetail.taxBreakdown?.subtotalTaxableUSD || 0) * rateVal).toFixed(2));
+        const ivaVesExact = parseFloat((baseVes * rowIvaRate).toFixed(2));
         const defaultDate = selectedSaleDetail.iva_retention_date
             ? String(selectedSaleDetail.iva_retention_date).split('T')[0]
             : new Date().toISOString().split('T')[0];
+        const currentRetVes = parseFloat(selectedSaleDetail.iva_retention_ves || 0) > 0
+            ? parseFloat(selectedSaleDetail.iva_retention_ves).toFixed(2)
+            : '';
 
         const { value: formValues } = await Swal.fire({
             title: '<h3 class="text-xl font-black text-slate-800">Comprobante de Retención IVA</h3>',
             html: `
                 <div class="text-left font-sans space-y-4 mt-3">
                     <div class="bg-blue-50 border border-blue-100 rounded-xl p-3 text-xs text-blue-800">
-                        <p class="font-bold">IVA de esta factura: Ref ${ivaUsd.toFixed(2)} (Bs ${(ivaUsd * rateVal).toLocaleString('es-VE', { minimumFractionDigits: 2 })})</p>
-                        <p class="text-[10px] text-blue-600 mt-0.5">Se reflejará automáticamente en el Libro de Ventas (Forma 30 SENIAT).</p>
+                        <p class="font-bold">IVA real de esta factura: Bs ${ivaVesExact.toLocaleString('es-VE', { minimumFractionDigits: 2 })} (Ref ${ivaUsd.toFixed(2)})</p>
+                        <p class="text-[10px] text-blue-600 mt-0.5">75%: Bs ${(ivaVesExact * 0.75).toLocaleString('es-VE', { minimumFractionDigits: 2 })} &nbsp;|&nbsp; 100%: Bs ${ivaVesExact.toLocaleString('es-VE', { minimumFractionDigits: 2 })}</p>
                     </div>
                     <div>
-                        <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">N° Comprobante (14 dígitos SENIAT)</label>
-                        <input id="swal-ret-voucher" value="${selectedSaleDetail.iva_retention_voucher || ''}" maxlength="20" placeholder="Ej: 20261200000001" class="w-full p-3 rounded-xl border border-slate-300 font-mono font-bold text-sm uppercase outline-none focus:border-blue-500" />
+                        <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">N° Comprobante del Cliente SPE (14 dígitos)</label>
+                        <input id="swal-ret-voucher" inputmode="numeric" value="${selectedSaleDetail.iva_retention_voucher || ''}" maxlength="14" placeholder="Ej: 20261200000001" class="w-full p-3 rounded-xl border border-slate-300 font-mono font-bold text-sm outline-none focus:border-blue-500" />
                     </div>
                     <div class="grid grid-cols-2 gap-3">
                         <div>
@@ -311,6 +321,10 @@ export const SaleDetailModal = ({
                                 <option value="100" ${Number(selectedSaleDetail.iva_retention_pct) === 100 ? 'selected' : ''}>100% (Especial)</option>
                             </select>
                         </div>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Monto Retenido en Bs (Opcional — solo si difiere del cálculo)</label>
+                        <input id="swal-ret-ves" type="number" step="0.01" min="0" value="${currentRetVes}" placeholder="Automático según %" class="w-full p-3 rounded-xl border border-slate-300 font-mono font-bold text-sm outline-none focus:border-blue-500" />
                     </div>
                 </div>
             `,
@@ -328,15 +342,21 @@ export const SaleDetailModal = ({
                 const voucher = document.getElementById('swal-ret-voucher').value.trim();
                 const date = document.getElementById('swal-ret-date').value;
                 const percentage = Number(document.getElementById('swal-ret-pct').value);
-                if (!voucher || voucher.length < 8) {
-                    Swal.showValidationMessage('Ingrese el número de comprobante (mínimo 8 caracteres, formato SENIAT 14 dígitos).');
+                const amountVesRaw = document.getElementById('swal-ret-ves').value.trim();
+                if (!/^\d{14}$/.test(voucher)) {
+                    Swal.showValidationMessage('El comprobante debe tener exactamente 14 dígitos numéricos (AAAAMMSSSSSSSS).');
                     return false;
                 }
                 if (!date) {
                     Swal.showValidationMessage('Seleccione la fecha del comprobante.');
                     return false;
                 }
-                return { voucher, date, percentage };
+                const expectedPeriod = date.replace(/-/g, '').slice(0, 6);
+                if (voucher.slice(0, 6) !== expectedPeriod) {
+                    Swal.showValidationMessage(`El prefijo ${voucher.slice(0, 6)} debe coincidir con el año/mes de la fecha (${expectedPeriod}).`);
+                    return false;
+                }
+                return { voucher, date, percentage, amount_ves: amountVesRaw || null };
             }
         });
 

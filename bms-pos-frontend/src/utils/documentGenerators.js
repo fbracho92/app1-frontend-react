@@ -1318,8 +1318,10 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     const ivaBs = totalBsBase * ivaRate;
     const ivaUsd = totalUsdGravable * ivaRate;
 
-    // IGTF convertido a BolÃ­vares
+    // IGTF convertido a Bolívares y respaldo histórico si la tasa actual cambió a 0
     const igtfBs = igtfUsd * rate;
+    const displayIgtfRate = (igtfUsd > 0 && (!igtfRateAmount || Number(igtfRateAmount) === 0)) ? 0.03 : Number(igtfRateAmount || 0);
+    const igtfBaseBs = (igtfUsd > 0 && displayIgtfRate > 0) ? (igtfBs / displayIgtfRate) : 0;
 
     // Sumatoria Total ajustada con Impuestos
     const totalGeneralBs = totalBsExento + totalBsBase + ivaBs + igtfBs;
@@ -1468,7 +1470,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
             <p>Según el Art. 25 Ley del IVA y Art. 51<br/>Reglamento de la Ley del IVA.</p>
             <p style="margin-top: 10px;">
                 <b>Tasa B.C.V:</b> ${formatBs(rate)}<br/>
-                <b>Base IGTF Bs:</b> ${igtfUsd > 0 ? formatBs(totalGeneralRef * rate) : '0,00'} &nbsp;&nbsp; <b>IGTF ${(igtfRateAmount * 100).toFixed(0)}% Bs:</b> ${formatBs(igtfBs)}
+                <b>Base IGTF Bs:</b> ${igtfUsd > 0 ? formatBs(igtfBaseBs) : '0,00'} &nbsp;&nbsp; <b>IGTF ${(displayIgtfRate * 100).toFixed(0)}% Bs:</b> ${formatBs(igtfBs)}
             </p>
             <p><b>Cajero:</b> CAJA PRINCIPAL &nbsp;&nbsp;&nbsp; <b>Total a Pagar $:</b> ${totalGeneralRef.toFixed(2)}</p>
             ${hasAdvanceGlobal ? '<p style="margin-top:5px; font-size:8px;">* AVANCE EFECTIVO: Operación no sujeta a venta.</p>' : ''}
@@ -1680,7 +1682,7 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
             
             ${igtfUsd > 0 ? `
             <div class="total-row" style="margin-top: 3px; border-top: 1px dashed #000; padding-top: 3px;">
-                <span class="label">IGTF (${(igtfRateAmount * 100).toFixed(0)}% s/Div):</span>
+                <span class="label">IGTF (${(displayIgtfRate * 100).toFixed(0)}% s/Div):</span>
                 <span class="total-val">${formatBs(igtfBs)}</span>
             </div>
             ` : ''}

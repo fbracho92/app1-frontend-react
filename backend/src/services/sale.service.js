@@ -719,24 +719,28 @@ const registerIvaRetention = async (saleId, payload, empresaId) => {
     try {
         await client.query('BEGIN');
 
-        const voucher = String(payload.voucher || '').trim().toUpperCase();
+        const voucher = String(payload.voucher || '').trim();
         const retentionDate = payload.date || new Date().toISOString().split('T')[0];
         const percentage = parseFloat(payload.percentage);
 
-        if (!voucher || voucher.length < 8) {
-            throw new Error('Ingrese un número de comprobante de retención válido (Ej: 20261200000001).');
+        if (!/^\d{14}$/.test(voucher)) {
+            throw new Error('El N° de comprobante debe tener exactamente 14 dígitos numéricos (AAAAMMSSSSSSSS).');
+        }
+        const expectedPeriod = retentionDate.replace(/-/g, '').slice(0, 6);
+        if (voucher.slice(0, 6) !== expectedPeriod) {
+            throw new Error(`El comprobante (${voucher.slice(0, 6)}) no coincide con el mes/año de la fecha seleccionada (${expectedPeriod}).`);
         }
         if (![75, 100].includes(percentage)) {
             throw new Error('El porcentaje de retención legal del SENIAT debe ser 75% o 100%.');
         }
 
         const saleRes = await client.query(
-            `SELECT id, invoice_type, status, iva_usd, total_usd, amount_paid_usd, bcv_rate_snapshot, iva_retention_usd
-             FROM sales
-             WHERE id = $1 AND empresa_id = $2
-             FOR UPDATE`,
-            [saleId, empresaId]
-        );
+         `SELECT id, customer_id, created_at, invoice_type, status, subtotal_taxable_usd, iva_rate, iva_usd, total_usd, amount_paid_usd, bcv_rate_snapshot, iva_retention_usd
+          FROM sales
+          WHERE id = $1 AND empresa_id = $2
+          FOR UPDATE`,
+         [saleId, empresaId]
+     );
 
         if (saleRes.rows.length === 0) throw new Error('Factura no encontrada.');
         const sale = saleRes.rows[0];
@@ -747,25 +751,55 @@ const registerIvaRetention = async (saleId, payload, empresaId) => {
         if (sale.status === 'ANULADO') {
             throw new Error('No se puede registrar retención a una factura anulada.');
         }
+		
+		const invoiceDate = new Date(sale.created_at).toISOString().split('T')[0];
+     if (retentionDate < invoiceDate) {
+         throw new Error(`La fecha del comprobante (${retentionDate}) no puede ser anterior a la emisión de la factura (${invoiceDate}).`);
+     }
 
-        const ivaUsd = parseFloat(sale.iva_usd || 0);
-        if (ivaUsd <= 0) {
+     const dupCheck = await client.query(
+         `SELECT id, customer_id FROM sales
+          WHERE empresa_id = $1 AND iva_retention_voucher = $2 AND id != $3 AND customer_id IS DISTINCT FROM $4
+          LIMIT 1`,
+         [empresaId, voucher, saleId, sale.customer_id]
+     );
+     if (dupCheck.rows.length > 0) {
+         throw new Error(`El comprobante ${voucher} ya está registrado en una factura de otro cliente (#${dupCheck.rows[0].id}).`);
+     }
+
+        const rate = parseFloat(sale.bcv_rate_snapshot || 1);
+        const rowIvaRate = (sale.iva_rate !== null && sale.iva_rate !== undefined && sale.iva_rate !== '') ? parseFloat(sale.iva_rate) : 0.16;
+        const baseVes = parseFloat((parseFloat(sale.subtotal_taxable_usd || 0) * rate).toFixed(2));
+        const ivaVesExact = parseFloat((baseVes * rowIvaRate).toFixed(2));
+
+        if (ivaVesExact <= 0) {
             throw new Error('Esta factura no tiene IVA gravado (0%) para retener.');
         }
 
-        const rate = parseFloat(sale.bcv_rate_snapshot || 1);
-        const retentionUsd = parseFloat((ivaUsd * (percentage / 100)).toFixed(2));
-        const retentionVes = parseFloat((retentionUsd * rate).toFixed(2));
+        const customVes = (payload.amount_ves !== undefined && payload.amount_ves !== null && payload.amount_ves !== '')
+            ? parseFloat(payload.amount_ves)
+            : null;
 
-        // Si es venta a crédito y es el primer registro de retención, abonamos el IVA retenido al saldo
+        if (customVes !== null && (isNaN(customVes) || customVes <= 0 || customVes > ivaVesExact + 0.05)) {
+            throw new Error(`El monto retenido en Bs debe ser mayor a 0 y no superar el IVA de la factura (Bs ${ivaVesExact.toFixed(2)}).`);
+        }
+
+        // Cálculo legal directo en Bolívares (cuadra exacto con el comprobante del comprador SPE)
+        const retentionVes = customVes !== null
+            ? parseFloat(customVes.toFixed(2))
+            : parseFloat((ivaVesExact * (percentage / 100)).toFixed(2));
+        const retentionUsd = parseFloat((retentionVes / rate).toFixed(2));
+
+        // En ventas a crédito, ajusta el saldo aplicando solo la diferencia si se edita el comprobante
+        const prevRetentionUsd = parseFloat(sale.iva_retention_usd || 0);
         let newAmountPaid = parseFloat(sale.amount_paid_usd || 0);
         let newStatus = sale.status;
-        const alreadyHadRetention = parseFloat(sale.iva_retention_usd || 0) > 0;
 
-        if (!alreadyHadRetention && (sale.status === 'PENDIENTE' || sale.status === 'PARCIAL')) {
+        if (sale.status === 'PENDIENTE' || sale.status === 'PARCIAL') {
             const totalUsd = parseFloat(sale.total_usd || 0);
-            newAmountPaid = parseFloat(Math.min(totalUsd, newAmountPaid + retentionUsd).toFixed(2));
-            newStatus = (totalUsd - newAmountPaid) <= 0.05 ? 'PAGADO' : 'PARCIAL';
+            const deltaUsd = retentionUsd - prevRetentionUsd;
+            newAmountPaid = parseFloat(Math.max(0, Math.min(totalUsd, newAmountPaid + deltaUsd)).toFixed(2));
+            newStatus = (totalUsd - newAmountPaid) <= 0.05 ? 'PAGADO' : (newAmountPaid > 0 ? 'PARCIAL' : 'PENDIENTE');
         }
 
         const updated = await client.query(
