@@ -22,4 +22,6 @@ router.put('/:id/formalizar', saleController.billDeliveryNote);
 // 🛡️ Registro de Comprobante de Retención de IVA (Agentes de Retención SENIAT)
 router.post('/:id/retention', saleController.registerRetention);
 
+router.delete('/:id/retention', saleController.removeRetention);
+
 module.exports = router;

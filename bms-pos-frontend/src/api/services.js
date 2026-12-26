@@ -1,5 +1,6 @@
 import apiClient from './apiClient';
 
+
 export const ProductService = {
     getAll: () => apiClient.get('/products'),
     create: (data) => apiClient.post('/products', data),
@@ -22,6 +23,8 @@ export const SaleService = {
     billDeliveryNote: (id, payload) => apiClient.put(`/sales/${id}/formalizar`, payload),
 	
 	registerRetention: (id, data) => apiClient.post(`/sales/${id}/retention`, data),
+	
+	removeRetention: (id) => apiClient.delete(`/sales/${id}/retention`),
 };
 
 export const ProviderService = {

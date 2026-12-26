@@ -373,8 +373,11 @@ const getSaleById = async (id, empresaId) => {
     try {
         const saleResult = await client.query(`
             SELECT s.*, 
-                   c.full_name, c.id_number, c.phone, c.institution,
-                   cr.serie as register_serie
+                GREATEST(0, s.total_usd - s.amount_paid_usd - COALESCE(s.iva_retention_usd, 0)) as remaining_balance_usd,
+                c.full_name, c.id_number, c.phone, c.institution,
+                COALESCE(c.is_retention_agent, FALSE) as is_retention_agent,
+                COALESCE(c.default_retention_pct, 75) as default_retention_pct,
+                cr.serie as register_serie
             FROM sales s
             LEFT JOIN customers c ON s.customer_id = c.id
             LEFT JOIN cash_registers cr ON s.register_id = cr.id
@@ -411,19 +414,30 @@ const payCredit = async (saleId, { paymentDetails, amountUSD }, empresaId) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
-        const saleRes = await client.query("SELECT total_usd, amount_paid_usd FROM sales WHERE id = $1 AND empresa_id = $2", [saleId, empresaId]);
-        if (saleRes.rows.length === 0) throw new Error('Venta no encontrada');
-        
-        const sale = saleRes.rows[0];
-        const total = parseFloat(sale.total_usd);
-        const currentPaid = parseFloat(sale.amount_paid_usd || 0);
-        const payAmount = amountUSD ? parseFloat(amountUSD) : (total - currentPaid);
-        
-        if (payAmount <= 0) throw new Error('Monto inválido');
-        const newPaid = currentPaid + payAmount;
-        if (newPaid > total + 0.05) throw new Error('El monto excede la deuda restante.');
+        const saleRes = await client.query(
+         "SELECT total_usd, amount_paid_usd, COALESCE(iva_retention_usd, 0) as iva_retention_usd, status FROM sales WHERE id = $1 AND empresa_id = $2 FOR UPDATE",
+         [saleId, empresaId]
+     );
+     if (saleRes.rows.length === 0) throw new Error('Venta no encontrada');
 
-        let newStatus = newPaid >= total - 0.05 ? 'PAGADO' : 'PARCIAL';
+     const sale = saleRes.rows[0];
+     if (sale.status === 'ANULADO') throw new Error('No se puede abonar a una venta anulada.');
+     if (sale.status === 'PAGADO') throw new Error('Esta venta ya está solvente.');
+
+     const total = parseFloat(sale.total_usd);
+     const currentPaid = parseFloat(sale.amount_paid_usd || 0);
+     const retentionUsd = parseFloat(sale.iva_retention_usd || 0);
+     const remainingDebt = Math.max(0, total - currentPaid - retentionUsd);
+     const payAmount = amountUSD ? parseFloat(amountUSD) : remainingDebt;
+
+     if (isNaN(payAmount) || payAmount <= 0) throw new Error('Monto inválido');
+     if (payAmount > remainingDebt + 0.05) {
+         throw new Error(`El monto ($${payAmount.toFixed(2)}) excede la deuda restante tras retención ($${remainingDebt.toFixed(2)}).`);
+     }
+
+     const newPaid = currentPaid + payAmount;
+     const newRemaining = Math.max(0, total - newPaid - retentionUsd);
+     const newStatus = newRemaining <= 0.05 ? 'PAGADO' : 'PARCIAL';
 
         await client.query(`
             UPDATE sales SET status = $1, amount_paid_usd = $2, payment_method = payment_method || ' || ' || $3 
@@ -444,10 +458,10 @@ const payAllCustomerCredits = async (customerId, { paymentDetails, amountUSD }, 
         
         // 1. ORDEN FIFO: Seleccionamos deudas cruzando empresa_id
         const pendingSales = await client.query(`
-            SELECT id, total_usd, amount_paid_usd 
-            FROM sales 
-            WHERE customer_id = $1 AND empresa_id = $2 AND status IN ('PENDIENTE', 'PARCIAL') AND status != 'ANULADO'
-            ORDER BY created_at ASC`, [customerId, empresaId]);
+         SELECT id, total_usd, amount_paid_usd, COALESCE(iva_retention_usd, 0) as iva_retention_usd
+         FROM sales 
+         WHERE customer_id = $1 AND empresa_id = $2 AND status IN ('PENDIENTE', 'PARCIAL') AND status != 'ANULADO'
+         ORDER BY created_at ASC FOR UPDATE`, [customerId, empresaId]);
 
         if (pendingSales.rows.length === 0) { 
             await client.query('ROLLBACK'); 
@@ -460,18 +474,20 @@ const payAllCustomerCredits = async (customerId, { paymentDetails, amountUSD }, 
         for (const sale of pendingSales.rows) {
             if (remainingAbono !== null && remainingAbono <= 0.005) break; 
 
-            const debt = parseFloat(sale.total_usd) - parseFloat(sale.amount_paid_usd || 0);
-            
-            if (debt > 0.005) {
-                let payAmount = debt; 
-                
-                if (remainingAbono !== null) {
-                    payAmount = Math.min(debt, remainingAbono); 
-                    remainingAbono -= payAmount; 
-                }
+            const retentionUsd = parseFloat(sale.iva_retention_usd || 0);
+         const debt = Math.max(0, parseFloat(sale.total_usd) - parseFloat(sale.amount_paid_usd || 0) - retentionUsd);
 
-                const newPaid = parseFloat(sale.amount_paid_usd || 0) + payAmount;
-                const newStatus = (parseFloat(sale.total_usd) - newPaid) <= 0.005 ? 'PAGADO' : 'PARCIAL';
+         if (debt > 0.005) {
+             let payAmount = debt;
+
+             if (remainingAbono !== null) {
+                 payAmount = Math.min(debt, remainingAbono);
+                 remainingAbono -= payAmount;
+             }
+
+             const newPaid = parseFloat(sale.amount_paid_usd || 0) + payAmount;
+             const newRemaining = Math.max(0, parseFloat(sale.total_usd) - newPaid - retentionUsd);
+             const newStatus = newRemaining <= 0.05 ? 'PAGADO' : 'PARCIAL';
 
                 await client.query(`
                     UPDATE sales 
@@ -512,15 +528,27 @@ const voidSale = async (saleId, payloadData, empresaId) => {
 
         // 🚨 OBTENEMOS DATOS DEL CLIENTE JUNTO CON LA VENTA (AGREGADO: OF s para evitar error FOR UPDATE)
         const saleCheck = await client.query(`
-            SELECT s.status, s.invoice_type, s.register_id, c.id_number 
-            FROM sales s 
-            LEFT JOIN customers c ON s.customer_id = c.id 
-            WHERE s.id = $1 AND s.empresa_id = $2 FOR UPDATE OF s
-        `, [saleId, empresaId]);
+         SELECT s.status, s.invoice_type, s.register_id, COALESCE(s.iva_retention_usd, 0) as iva_retention_usd, c.id_number 
+         FROM sales s 
+         LEFT JOIN customers c ON s.customer_id = c.id 
+         WHERE s.id = $1 AND s.empresa_id = $2 FOR UPDATE OF s
+     `, [saleId, empresaId]);
 
-        if (saleCheck.rows.length === 0) throw new Error('Venta no encontrada');
-        if (saleCheck.rows[0].status === 'ANULADO') throw new Error('Ya está anulada');
-        if (saleCheck.rows[0].status === 'PARCIAL') throw new Error('No se puede anular venta PARCIAL.');
+     if (saleCheck.rows.length === 0) throw new Error('Venta no encontrada');
+     if (saleCheck.rows[0].status === 'ANULADO') throw new Error('Ya está anulada');
+     if (saleCheck.rows[0].status === 'PARCIAL') {
+         const cpRes = await client.query(
+             'SELECT COUNT(*)::int as cnt FROM credit_payments WHERE sale_id = $1 AND empresa_id = $2',
+             [saleId, empresaId]
+         );
+         if (cpRes.rows[0].cnt > 0) {
+             throw new Error('No se puede anular una venta PARCIAL con abonos en efectivo registrados.');
+         }
+         if (parseFloat(saleCheck.rows[0].iva_retention_usd || 0) > 0) {
+             throw new Error('Esta factura tiene un comprobante de retención IVA aplicado. Desvincúlelo primero antes de anular (o coordine el ajuste fiscal con su contador).');
+         }
+         throw new Error('No se puede anular venta PARCIAL.');
+     }
 
         const invoiceType = saleCheck.rows[0].invoice_type;
         const customerIdNumber = saleCheck.rows[0].id_number;
@@ -681,8 +709,8 @@ const billDeliveryNote = async (saleId, fiscalData, empresaId) => {
                 fiscal_control_number = $3,
                 fiscal_machine_serial = $4,
                 payment_method = payment_method || $5,
-                created_at = CURRENT_TIMESTAMP, 
-                updated_at = CURRENT_TIMESTAMP
+                created_at = (NOW() AT TIME ZONE 'America/Caracas'), 
+             updated_at = (NOW() AT TIME ZONE 'America/Caracas')
             WHERE id = $6 AND empresa_id = $7
             RETURNING *
         `;
@@ -714,17 +742,22 @@ const billDeliveryNote = async (saleId, fiscalData, empresaId) => {
 };
 
 // 🛡️ REGISTRO DE RETENCIÓN DE IVA SUFRIDA (AGENTE DE RETENCIÓN SENIAT)
+// amount_paid_usd se mantiene PURO (solo efectivo/banco real); la retención se controla aparte
 const registerIvaRetention = async (saleId, payload, empresaId) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
 
         const voucher = String(payload.voucher || '').trim();
-        const retentionDate = payload.date || new Date().toISOString().split('T')[0];
+        const retentionDate = String(payload.date || new Date().toISOString().split('T')[0]).trim();
         const percentage = parseFloat(payload.percentage);
+        const notes = payload.notes ? String(payload.notes).trim().slice(0, 250) : null;
 
         if (!/^\d{14}$/.test(voucher)) {
             throw new Error('El N° de comprobante debe tener exactamente 14 dígitos numéricos (AAAAMMSSSSSSSS).');
+        }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(retentionDate)) {
+            throw new Error('La fecha del comprobante no es válida.');
         }
         const expectedPeriod = retentionDate.replace(/-/g, '').slice(0, 6);
         if (voucher.slice(0, 6) !== expectedPeriod) {
@@ -735,12 +768,17 @@ const registerIvaRetention = async (saleId, payload, empresaId) => {
         }
 
         const saleRes = await client.query(
-         `SELECT id, customer_id, created_at, invoice_type, status, subtotal_taxable_usd, iva_rate, iva_usd, total_usd, amount_paid_usd, bcv_rate_snapshot, iva_retention_usd
-          FROM sales
-          WHERE id = $1 AND empresa_id = $2
-          FOR UPDATE`,
-         [saleId, empresaId]
-     );
+            `SELECT s.id, s.customer_id, TO_CHAR(s.created_at, 'YYYY-MM-DD') as invoice_date,
+                    s.invoice_type, s.status, s.due_date,
+                    s.subtotal_taxable_usd, s.iva_rate, s.iva_usd,
+                    s.total_usd, s.amount_paid_usd, s.bcv_rate_snapshot,
+                    c.id_number as customer_id_number
+             FROM sales s
+             LEFT JOIN customers c ON s.customer_id = c.id
+             WHERE s.id = $1 AND s.empresa_id = $2
+             FOR UPDATE OF s`,
+            [saleId, empresaId]
+        );
 
         if (saleRes.rows.length === 0) throw new Error('Factura no encontrada.');
         const sale = saleRes.rows[0];
@@ -751,21 +789,29 @@ const registerIvaRetention = async (saleId, payload, empresaId) => {
         if (sale.status === 'ANULADO') {
             throw new Error('No se puede registrar retención a una factura anulada.');
         }
-		
-		const invoiceDate = new Date(sale.created_at).toISOString().split('T')[0];
-     if (retentionDate < invoiceDate) {
-         throw new Error(`La fecha del comprobante (${retentionDate}) no puede ser anterior a la emisión de la factura (${invoiceDate}).`);
-     }
 
-     const dupCheck = await client.query(
-         `SELECT id, customer_id FROM sales
-          WHERE empresa_id = $1 AND iva_retention_voucher = $2 AND id != $3 AND customer_id IS DISTINCT FROM $4
-          LIMIT 1`,
-         [empresaId, voucher, saleId, sale.customer_id]
-     );
-     if (dupCheck.rows.length > 0) {
-         throw new Error(`El comprobante ${voucher} ya está registrado en una factura de otro cliente (#${dupCheck.rows[0].id}).`);
-     }
+        const cleanIdNum = String(sale.customer_id_number || '').trim().toUpperCase();
+        if (!cleanIdNum || cleanIdNum === 'S/I' || cleanIdNum.includes('00000000')) {
+            throw new Error('Un consumidor final sin RIF legal no puede emitir comprobantes de retención de IVA.');
+        }
+
+        if (retentionDate < sale.invoice_date) {
+            throw new Error(`La fecha del comprobante (${retentionDate}) no puede ser anterior a la emisión de la factura (${sale.invoice_date}).`);
+        }
+
+        const dupCheck = await client.query(
+            `SELECT id FROM sales
+             WHERE empresa_id = $1
+               AND iva_retention_voucher = $2
+               AND id != $3
+               AND status != 'ANULADO'
+               AND customer_id IS DISTINCT FROM $4
+             LIMIT 1`,
+            [empresaId, voucher, saleId, sale.customer_id]
+        );
+        if (dupCheck.rows.length > 0) {
+            throw new Error(`El comprobante ${voucher} ya está registrado en una factura de otro cliente (#${dupCheck.rows[0].id}).`);
+        }
 
         const rate = parseFloat(sale.bcv_rate_snapshot || 1);
         const rowIvaRate = (sale.iva_rate !== null && sale.iva_rate !== undefined && sale.iva_rate !== '') ? parseFloat(sale.iva_rate) : 0.16;
@@ -784,22 +830,20 @@ const registerIvaRetention = async (saleId, payload, empresaId) => {
             throw new Error(`El monto retenido en Bs debe ser mayor a 0 y no superar el IVA de la factura (Bs ${ivaVesExact.toFixed(2)}).`);
         }
 
-        // Cálculo legal directo en Bolívares (cuadra exacto con el comprobante del comprador SPE)
         const retentionVes = customVes !== null
             ? parseFloat(customVes.toFixed(2))
             : parseFloat((ivaVesExact * (percentage / 100)).toFixed(2));
         const retentionUsd = parseFloat((retentionVes / rate).toFixed(2));
 
-        // En ventas a crédito, ajusta el saldo aplicando solo la diferencia si se edita el comprobante
-        const prevRetentionUsd = parseFloat(sale.iva_retention_usd || 0);
-        let newAmountPaid = parseFloat(sale.amount_paid_usd || 0);
+        // Solo recalcula estatus si la operación fue a crédito o mantiene saldo pendiente (sin tocar amount_paid_usd)
+        const totalUsd = parseFloat(sale.total_usd || 0);
+        const currentPaid = parseFloat(sale.amount_paid_usd || 0);
+        const isCreditOrUnpaid = (sale.status === 'PENDIENTE' || sale.status === 'PARCIAL' || sale.due_date !== null || (totalUsd - currentPaid) > 0.05);
         let newStatus = sale.status;
 
-        if (sale.status === 'PENDIENTE' || sale.status === 'PARCIAL') {
-            const totalUsd = parseFloat(sale.total_usd || 0);
-            const deltaUsd = retentionUsd - prevRetentionUsd;
-            newAmountPaid = parseFloat(Math.max(0, Math.min(totalUsd, newAmountPaid + deltaUsd)).toFixed(2));
-            newStatus = (totalUsd - newAmountPaid) <= 0.05 ? 'PAGADO' : (newAmountPaid > 0 ? 'PARCIAL' : 'PENDIENTE');
+        if (isCreditOrUnpaid) {
+            const remainingAfterRet = totalUsd - currentPaid - retentionUsd;
+            newStatus = remainingAfterRet <= 0.05 ? 'PAGADO' : ((currentPaid > 0 || retentionUsd > 0) ? 'PARCIAL' : 'PENDIENTE');
         }
 
         const updated = await client.query(
@@ -809,11 +853,13 @@ const registerIvaRetention = async (saleId, payload, empresaId) => {
                  iva_retention_pct = $3,
                  iva_retention_usd = $4,
                  iva_retention_ves = $5,
-                 amount_paid_usd = $6,
+                 iva_retention_notes = $6,
                  status = $7
              WHERE id = $8 AND empresa_id = $9
-             RETURNING id, status, amount_paid_usd, iva_retention_voucher, iva_retention_date, iva_retention_pct, iva_retention_usd, iva_retention_ves`,
-            [voucher, retentionDate, percentage, retentionUsd, retentionVes, newAmountPaid, newStatus, saleId, empresaId]
+             RETURNING id, status, amount_paid_usd, iva_retention_voucher, iva_retention_date,
+                       iva_retention_pct, iva_retention_usd, iva_retention_ves, iva_retention_notes,
+                       GREATEST(0, total_usd - amount_paid_usd - COALESCE(iva_retention_usd, 0)) as remaining_balance_usd`,
+            [voucher, retentionDate, percentage, retentionUsd, retentionVes, notes, newStatus, saleId, empresaId]
         );
 
         await client.query('COMMIT');
@@ -830,4 +876,65 @@ const registerIvaRetention = async (saleId, payload, empresaId) => {
     }
 };
 
-module.exports = { createSale, getSaleById, payCredit, payAllCustomerCredits, voidSale, billDeliveryNote, registerIvaRetention };
+// 🧹 DESVINCULAR COMPROBANTE DE RETENCIÓN IVA (POR ERROR DE CARGA)
+const removeIvaRetention = async (saleId, empresaId) => {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+
+        const saleRes = await client.query(
+            `SELECT id, status, due_date, total_usd, amount_paid_usd, iva_retention_voucher, COALESCE(iva_retention_usd, 0) as iva_retention_usd
+             FROM sales
+             WHERE id = $1 AND empresa_id = $2
+             FOR UPDATE`,
+            [saleId, empresaId]
+        );
+        if (saleRes.rows.length === 0) throw new Error('Factura no encontrada.');
+        const sale = saleRes.rows[0];
+        if (sale.status === 'ANULADO') throw new Error('No se puede modificar una factura anulada.');
+        if (!sale.iva_retention_voucher && parseFloat(sale.iva_retention_usd || 0) <= 0) {
+            throw new Error('Esta factura no tiene ninguna retención registrada.');
+        }
+
+        const totalUsd = parseFloat(sale.total_usd || 0);
+        const currentPaid = parseFloat(sale.amount_paid_usd || 0);
+        const isCreditOrUnpaid = (sale.status === 'PENDIENTE' || sale.status === 'PARCIAL' || sale.due_date !== null || (totalUsd - currentPaid) > 0.05);
+        let newStatus = sale.status;
+
+        if (isCreditOrUnpaid) {
+            const remaining = totalUsd - currentPaid;
+            newStatus = remaining <= 0.05 ? 'PAGADO' : (currentPaid > 0 ? 'PARCIAL' : 'PENDIENTE');
+        }
+
+        const updated = await client.query(
+            `UPDATE sales
+             SET iva_retention_voucher = NULL,
+                 iva_retention_date = NULL,
+                 iva_retention_pct = NULL,
+                 iva_retention_usd = 0,
+                 iva_retention_ves = 0,
+                 iva_retention_file_url = NULL,
+                 iva_retention_notes = NULL,
+                 status = $1
+             WHERE id = $2 AND empresa_id = $3
+             RETURNING id, status, amount_paid_usd, iva_retention_voucher, iva_retention_date,
+                       iva_retention_pct, iva_retention_usd, iva_retention_ves, iva_retention_notes,
+                       GREATEST(0, total_usd - amount_paid_usd) as remaining_balance_usd`,
+            [newStatus, saleId, empresaId]
+        );
+
+        await client.query('COMMIT');
+        return {
+            success: true,
+            message: 'Comprobante de retención desvinculado correctamente.',
+            data: updated.rows[0]
+        };
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+};
+
+module.exports = { createSale, getSaleById, payCredit, payAllCustomerCredits, voidSale, billDeliveryNote, registerIvaRetention, removeIvaRetention };

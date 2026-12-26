@@ -179,7 +179,9 @@ const getSalesToday = async (registerId, empresaId) => { // 🚨 SAAS
             WHERE empresa_id = $1
         )
         SELECT s.id, s.correlativo_interno, s.created_at, s.total_usd, s.amount_paid_usd, 
-            (s.total_usd - s.amount_paid_usd) as debt, s.total_ves, 
+            GREATEST(0, s.total_usd - s.amount_paid_usd - COALESCE(s.iva_retention_usd, 0)) as debt,
+         COALESCE(s.iva_retention_usd, 0) as iva_retention_usd,
+         s.total_ves, 
             s.payment_method, s.status, c.full_name, s.discount_usd, s.control_number
         FROM TenantSales s
         LEFT JOIN customers c ON s.customer_id = c.id
@@ -207,7 +209,10 @@ const getSalesToday = async (registerId, empresaId) => { // 🚨 SAAS
 // 5. CRÉDITOS PENDIENTES
 const getCreditPending = async (empresaId) => { // 🚨 SAAS
     const result = await pool.query(`
-        SELECT s.id, s.total_usd, s.total_ves, s.status, s.created_at, s.due_date, c.full_name, c.id_number, c.phone,
+        SELECT s.id, s.total_usd, s.total_ves,
+         COALESCE(s.iva_retention_usd, 0) as iva_retention_usd,
+         GREATEST(0, s.total_usd - s.amount_paid_usd - COALESCE(s.iva_retention_usd, 0)) as remaining_balance,
+         s.status, s.created_at, s.due_date, c.full_name, c.id_number, c.phone,
             CASE WHEN s.due_date < NOW() THEN TRUE ELSE FALSE END as is_overdue
         FROM sales s JOIN customers c ON s.customer_id = c.id 
         WHERE s.status IN ('PENDIENTE', 'PARCIAL') 
@@ -222,7 +227,8 @@ const getCreditGrouped = async (empresaId) => { // 🚨 SAAS
     const result = await pool.query(`
         SELECT c.id as customer_id, c.full_name, c.id_number, c.phone,
             COUNT(s.id) as total_bills, SUM(s.total_usd) as total_debt, SUM(s.amount_paid_usd) as total_paid,
-            (SUM(s.total_usd) - SUM(s.amount_paid_usd)) as remaining_balance
+            SUM(GREATEST(0, s.total_usd - s.amount_paid_usd - COALESCE(s.iva_retention_usd, 0))) as remaining_balance,
+         SUM(COALESCE(s.iva_retention_usd, 0)) as total_retained_usd
         FROM sales s JOIN customers c ON s.customer_id = c.id
         WHERE s.status IN ('PENDIENTE', 'PARCIAL')
         AND s.empresa_id = $1
@@ -235,7 +241,9 @@ const getCreditGrouped = async (empresaId) => { // 🚨 SAAS
 // 7. DETALLE DE CRÉDITOS DE UN CLIENTE ESPECÍFICO
 const getCustomerCredits = async (customerId, empresaId) => { // 🚨 SAAS
     const result = await pool.query(`
-        SELECT s.id, s.total_usd, s.amount_paid_usd, (s.total_usd - s.amount_paid_usd) as remaining_amount,
+        SELECT s.id, s.total_usd, s.amount_paid_usd,
+         COALESCE(s.iva_retention_usd, 0) as iva_retention_usd,
+         GREATEST(0, s.total_usd - s.amount_paid_usd - COALESCE(s.iva_retention_usd, 0)) as remaining_amount,
             s.total_ves, s.status, s.created_at, s.due_date,
             CASE WHEN s.due_date < NOW() THEN TRUE ELSE FALSE END as is_overdue
         FROM sales s
@@ -265,7 +273,7 @@ const getAnalytics = async (startDate, endDate, registerId, empresaId) => { // �
         let regFilter = ' AND s.empresa_id = $3 ';
         
         let pDebtors = [empresaId]; // 🚨 SAAS: Parámetro 1 para deudores
-        let qDebtors = `SELECT c.full_name, (SUM(s.total_usd) - SUM(s.amount_paid_usd)) as debt FROM sales s JOIN customers c ON s.customer_id = c.id WHERE s.status IN ('PENDIENTE', 'PARCIAL') AND s.empresa_id = $1`;
+        let qDebtors = `SELECT c.full_name, SUM(GREATEST(0, s.total_usd - s.amount_paid_usd - COALESCE(s.iva_retention_usd, 0))) as debt FROM sales s JOIN customers c ON s.customer_id = c.id WHERE s.status IN ('PENDIENTE', 'PARCIAL') AND s.empresa_id = $1`;
         
         if (registerId && registerId !== -1) {
             params.push(registerId); // $4
@@ -323,11 +331,17 @@ const getSalesDetail = async (startDate, endDate, search, registerId, empresaId)
             WHERE empresa_id = $3
         )
         SELECT s.id, s.correlativo_interno, s.created_at, COALESCE(c.full_name, 'Consumidor Final') as client_name,
-            COALESCE(c.id_number, 'N/A') as client_id, s.payment_method, s.status, s.invoice_type, 
-            s.total_usd, s.total_ves, s.bcv_rate_snapshot,
-            s.igtf_usd, s.igtf_ves,
-            s.iva_retention_voucher, s.iva_retention_usd, s.iva_retention_ves,
-            s.fiscal_invoice_number, s.fiscal_control_number, s.credit_note_number, s.credit_note_control, s.control_number,
+         COALESCE(c.id_number, 'N/A') as client_id, s.payment_method, s.status, s.invoice_type, 
+         s.total_usd, s.total_ves, s.bcv_rate_snapshot,
+         s.amount_paid_usd, s.due_date,
+         s.subtotal_taxable_usd, s.subtotal_exempt_usd, s.iva_usd, s.iva_rate,
+         s.igtf_usd, s.igtf_ves,
+         s.iva_retention_voucher, s.iva_retention_date, s.iva_retention_pct,
+         s.iva_retention_usd, s.iva_retention_ves, s.iva_retention_notes,
+         GREATEST(0, s.total_usd - s.amount_paid_usd - COALESCE(s.iva_retention_usd, 0)) as remaining_balance_usd,
+         COALESCE(c.is_retention_agent, FALSE) as is_retention_agent,
+         COALESCE(c.default_retention_pct, 75) as default_retention_pct,
+         s.fiscal_invoice_number, s.fiscal_control_number, s.credit_note_number, s.credit_note_control, s.control_number,
             cr.serie AS serie, cr.name AS name_caja,
             (SELECT STRING_AGG(CONCAT(p.name, ' (', si.quantity, ')'), ', ') 
              FROM sale_items si JOIN products p ON si.product_id = p.id 
@@ -347,7 +361,7 @@ const getSalesDetail = async (startDate, endDate, search, registerId, empresaId)
     if (search) {
         paramCount++;
         // 🛡️ BLINDAJE UX: Ahora el buscador encuentra tanto el ID global como el nuevo correlativo interno
-        queryText += ` AND (CAST(s.id AS TEXT) ILIKE $${paramCount} OR CAST(s.correlativo_interno AS TEXT) ILIKE $${paramCount} OR c.full_name ILIKE $${paramCount} OR c.id_number ILIKE $${paramCount})`;
+        queryText += ` AND (CAST(s.id AS TEXT) ILIKE $${paramCount} OR CAST(s.correlativo_interno AS TEXT) ILIKE $${paramCount} OR c.full_name ILIKE $${paramCount} OR c.id_number ILIKE $${paramCount} OR COALESCE(s.iva_retention_voucher, '') ILIKE $${paramCount} OR COALESCE(s.fiscal_invoice_number, '') ILIKE $${paramCount})`;
         queryParams.push(`%${search}%`);
     }
     
@@ -375,7 +389,7 @@ const getInventoryDetail = async (empresaId) => { // 🚨 SAAS
     }));
 };
 
-// 11. LIBRO DE VENTAS (SENIAT)
+// 11. LIBRO DE VENTAS (SENIAT - CON RETENCIONES POR PERÍODO FISCAL)
 const getSalesBook = async (startDate, endDate, registerId, empresaId) => { // 🚨 SAAS
     let queryText = `
         SELECT 
@@ -388,9 +402,9 @@ const getSalesBook = async (startDate, endDate, registerId, empresaId) => { // �
             s.fiscal_machine_serial,
             s.credit_note_number,
             s.credit_note_control,
-            -- 👇 ESTA ES LA LÍNEA CLAVE QUE DEBE LEER NODE.JS 👇
             COALESCE(NULLIF(c.full_name, ''), 'CONSUMIDOR FINAL') as full_name, 
             COALESCE(NULLIF(c.id_number, ''), 'V-000000000') as id_number, 
+            COALESCE(c.is_retention_agent, FALSE) as is_retention_agent,
             s.bcv_rate_snapshot as tasa, 
             s.total_ves,
             s.total_usd,
@@ -402,24 +416,30 @@ const getSalesBook = async (startDate, endDate, registerId, empresaId) => { // �
             s.igtf_ves,
             s.iva_retention_voucher,
             s.iva_retention_date,
+            TO_CHAR(s.iva_retention_date, 'DD/MM/YYYY') as iva_retention_date_fmt,
             s.iva_retention_pct,
             s.iva_retention_usd,
             s.iva_retention_ves,
+            (DATE(s.created_at) BETWEEN $1::date AND $2::date) as in_sale_period,
+            (s.iva_retention_date IS NOT NULL AND s.iva_retention_date::date BETWEEN $1::date AND $2::date) as in_retention_period,
             cr.serie AS serie
         FROM sales s 
         LEFT JOIN customers c ON s.customer_id = c.id
         LEFT JOIN cash_registers cr ON s.register_id = cr.id
-        WHERE DATE(s.created_at) BETWEEN $1 AND $2 
+        WHERE (
+            DATE(s.created_at) BETWEEN $1::date AND $2::date
+            OR (s.iva_retention_date IS NOT NULL AND s.iva_retention_date::date BETWEEN $1::date AND $2::date)
+        )
         AND s.invoice_type NOT IN ('NOTA_ENTREGA', 'TICKET')
         AND s.empresa_id = $3
     `;
-    
+
     let params = [startDate, endDate, empresaId];
     if (registerId && registerId !== -1) {
         params.push(registerId);
         queryText += ` AND s.register_id = $4 `;
     }
-    
+
     queryText += ` ORDER BY s.created_at ASC, s.id ASC`;
 
     const result = await pool.query(queryText, params);
@@ -430,10 +450,15 @@ const getSalesBook = async (startDate, endDate, registerId, empresaId) => { // �
 const getAgedDebt = async (empresaId) => { // 🚨 SAAS
     const result = await pool.query(`
         SELECT c.full_name, c.id_number, c.phone, s.id as invoice_id, s.created_at as emission_date,
-            s.due_date, s.total_usd, s.amount_paid_usd, (s.total_usd - s.amount_paid_usd) as balance_usd,
-            s.bcv_rate_snapshot as tasa_historica
-        FROM sales s JOIN customers c ON s.customer_id = c.id
-        WHERE s.status IN ('PENDIENTE', 'PARCIAL') AND s.empresa_id = $1 ORDER BY c.full_name ASC, s.created_at ASC
+         s.due_date, s.total_usd, s.amount_paid_usd,
+         COALESCE(s.iva_retention_usd, 0) as iva_retention_usd,
+         GREATEST(0, s.total_usd - s.amount_paid_usd - COALESCE(s.iva_retention_usd, 0)) as balance_usd,
+         s.bcv_rate_snapshot as tasa_historica
+     FROM sales s JOIN customers c ON s.customer_id = c.id
+     WHERE s.status IN ('PENDIENTE', 'PARCIAL')
+       AND s.empresa_id = $1
+       AND (s.total_usd - s.amount_paid_usd - COALESCE(s.iva_retention_usd, 0)) > 0.05
+     ORDER BY c.full_name ASC, s.created_at ASC
     `, [empresaId]);
     return result.rows;
 };

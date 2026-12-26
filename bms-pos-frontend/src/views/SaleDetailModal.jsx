@@ -296,11 +296,14 @@ export const SaleDetailModal = ({
         const currentRetVes = parseFloat(selectedSaleDetail.iva_retention_ves || 0) > 0
             ? parseFloat(selectedSaleDetail.iva_retention_ves).toFixed(2)
             : '';
+        const defaultPct = hasRetention
+            ? Number(selectedSaleDetail.iva_retention_pct)
+            : Number(selectedSaleDetail.default_retention_pct || 75);
 
-        const { value: formValues } = await Swal.fire({
+        const result = await Swal.fire({
             title: '<h3 class="text-xl font-black text-slate-800">Comprobante de Retención IVA</h3>',
             html: `
-                <div class="text-left font-sans space-y-4 mt-3">
+                <div class="text-left font-sans space-y-3.5 mt-3">
                     <div class="bg-blue-50 border border-blue-100 rounded-xl p-3 text-xs text-blue-800">
                         <p class="font-bold">IVA real de esta factura: Bs ${ivaVesExact.toLocaleString('es-VE', { minimumFractionDigits: 2 })} (Ref ${ivaUsd.toFixed(2)})</p>
                         <p class="text-[10px] text-blue-600 mt-0.5">75%: Bs ${(ivaVesExact * 0.75).toLocaleString('es-VE', { minimumFractionDigits: 2 })} &nbsp;|&nbsp; 100%: Bs ${ivaVesExact.toLocaleString('es-VE', { minimumFractionDigits: 2 })}</p>
@@ -317,8 +320,8 @@ export const SaleDetailModal = ({
                         <div>
                             <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">% Retenido</label>
                             <select id="swal-ret-pct" class="w-full p-3 rounded-xl border border-slate-300 font-bold text-xs bg-white outline-none focus:border-blue-500">
-                                <option value="75" ${Number(selectedSaleDetail.iva_retention_pct) !== 100 ? 'selected' : ''}>75% (Estándar)</option>
-                                <option value="100" ${Number(selectedSaleDetail.iva_retention_pct) === 100 ? 'selected' : ''}>100% (Especial)</option>
+                                <option value="75" ${defaultPct !== 100 ? 'selected' : ''}>75% (Estándar)</option>
+                                <option value="100" ${defaultPct === 100 ? 'selected' : ''}>100% (Especial)</option>
                             </select>
                         </div>
                     </div>
@@ -326,23 +329,31 @@ export const SaleDetailModal = ({
                         <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Monto Retenido en Bs (Opcional — solo si difiere del cálculo)</label>
                         <input id="swal-ret-ves" type="number" step="0.01" min="0" value="${currentRetVes}" placeholder="Automático según %" class="w-full p-3 rounded-xl border border-slate-300 font-mono font-bold text-sm outline-none focus:border-blue-500" />
                     </div>
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Observación / Referencia (Opcional)</label>
+                        <input id="swal-ret-notes" type="text" maxlength="200" value="${selectedSaleDetail.iva_retention_notes || ''}" placeholder="Ej: Recibido por correo PDF" class="w-full p-2.5 rounded-xl border border-slate-300 text-xs outline-none focus:border-blue-500" />
+                    </div>
                 </div>
             `,
             showCancelButton: true,
+            showDenyButton: hasRetention,
             confirmButtonText: 'Guardar Retención',
+            denyButtonText: 'Quitar',
             cancelButtonText: 'Cancelar',
             buttonsStyling: false,
             customClass: {
                 popup: 'rounded-3xl p-5',
-                confirmButton: 'bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-5 rounded-xl text-xs uppercase tracking-wider',
-                cancelButton: 'bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-3 px-5 rounded-xl text-xs uppercase tracking-wider',
-                actions: 'flex gap-3 mt-5 w-full justify-end'
+                confirmButton: 'bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider',
+                denyButton: 'bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition-colors',
+                cancelButton: 'bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider',
+                actions: 'flex flex-wrap gap-2 mt-5 w-full justify-end'
             },
             preConfirm: () => {
                 const voucher = document.getElementById('swal-ret-voucher').value.trim();
                 const date = document.getElementById('swal-ret-date').value;
                 const percentage = Number(document.getElementById('swal-ret-pct').value);
                 const amountVesRaw = document.getElementById('swal-ret-ves').value.trim();
+                const notes = document.getElementById('swal-ret-notes').value.trim();
                 if (!/^\d{14}$/.test(voucher)) {
                     Swal.showValidationMessage('El comprobante debe tener exactamente 14 dígitos numéricos (AAAAMMSSSSSSSS).');
                     return false;
@@ -356,24 +367,60 @@ export const SaleDetailModal = ({
                     Swal.showValidationMessage(`El prefijo ${voucher.slice(0, 6)} debe coincidir con el año/mes de la fecha (${expectedPeriod}).`);
                     return false;
                 }
-                return { voucher, date, percentage, amount_ves: amountVesRaw || null };
+                return { voucher, date, percentage, amount_ves: amountVesRaw || null, notes: notes || null };
             }
         });
 
-        if (formValues) {
+        if (result.isDenied) {
+            const confirmDel = await Swal.fire({
+                icon: 'warning',
+                title: '¿Desvincular comprobante?',
+                text: `Se quitará la retención ${selectedSaleDetail.iva_retention_voucher} de esta factura.`,
+                showCancelButton: true,
+                confirmButtonText: 'Sí, desvincular',
+                cancelButtonText: 'No',
+                confirmButtonColor: '#e11d48'
+            });
+            if (!confirmDel.isConfirmed) return;
+            try {
+                Swal.fire({ title: 'Desvinculando...', didOpen: () => Swal.showLoading(), allowOutsideClick: false });
+                const res = await SaleService.removeRetention(selectedSaleDetail.id);
+                const updated = res.data?.data || {};
+                setSelectedSaleDetail(prev => ({
+                    ...prev,
+                    status: updated.status || prev.status,
+                    amount_paid_usd: parseFloat(updated.amount_paid_usd ?? prev.amount_paid_usd ?? 0),
+                    iva_retention_voucher: null,
+                    iva_retention_date: null,
+                    iva_retention_pct: null,
+                    iva_retention_usd: 0,
+                    iva_retention_ves: 0,
+                    iva_retention_notes: null
+                }));
+                if (typeof onSuccess === 'function') onSuccess();
+                Swal.fire({ icon: 'success', title: 'Retención Desvinculada', timer: 1800, showConfirmButton: false, customClass: { popup: 'rounded-3xl' } });
+            } catch (error) {
+                Swal.fire('Error', error.response?.data?.error || 'No se pudo desvincular la retención.', 'error');
+            }
+            return;
+        }
+
+        if (result.isConfirmed && result.value) {
             try {
                 Swal.fire({ title: 'Registrando Retención...', didOpen: () => Swal.showLoading(), allowOutsideClick: false });
-                const res = await SaleService.registerRetention(selectedSaleDetail.id, formValues);
+                const res = await SaleService.registerRetention(selectedSaleDetail.id, result.value);
                 const updated = res.data?.data || {};
 
                 setSelectedSaleDetail(prev => ({
                     ...prev,
                     status: updated.status || prev.status,
+                    amount_paid_usd: parseFloat(updated.amount_paid_usd ?? prev.amount_paid_usd ?? 0),
                     iva_retention_voucher: updated.iva_retention_voucher,
                     iva_retention_date: updated.iva_retention_date,
                     iva_retention_pct: parseFloat(updated.iva_retention_pct || 0),
                     iva_retention_usd: parseFloat(updated.iva_retention_usd || 0),
-                    iva_retention_ves: parseFloat(updated.iva_retention_ves || 0)
+                    iva_retention_ves: parseFloat(updated.iva_retention_ves || 0),
+                    iva_retention_notes: updated.iva_retention_notes || null
                 }));
 
                 if (typeof onSuccess === 'function') onSuccess();
@@ -595,6 +642,19 @@ export const SaleDetailModal = ({
                                     <span className="font-black text-indigo-700 block">Ref {parseFloat(selectedSaleDetail.iva_retention_usd).toFixed(2)}</span>
                                     <span className="text-[9px] font-mono text-indigo-500">Bs {parseFloat(selectedSaleDetail.iva_retention_ves || 0).toLocaleString('es-VE', { minimumFractionDigits: 2 })}</span>
                                 </div>
+                            </div>
+                        )}
+						
+						{!hasRetention && selectedSaleDetail.is_retention_agent && canRegisterRetention && (
+                       <div className="flex items-center gap-2 pt-2 border-t border-amber-100 bg-amber-50 p-2.5 rounded-xl text-[10px] font-bold text-amber-800">
+                           <span>⚠️</span>
+                           <span>Cliente marcado como Agente de Retención (SPE) — Pendiente cargar comprobante de IVA.</span>
+                       </div>
+                   )}
+                        {isDeuda && selectedSaleDetail.amount_paid_usd !== undefined && (
+                            <div className="flex justify-between items-center pt-2 border-t border-orange-100 text-[11px] font-bold text-orange-700">
+                                <span>Saldo real por cobrar (tras abonos y ret.)</span>
+                                <span>Ref {Math.max(0, parseFloat(selectedSaleDetail.total_usd || 0) - parseFloat(selectedSaleDetail.amount_paid_usd || 0) - parseFloat(selectedSaleDetail.iva_retention_usd || 0)).toFixed(2)}</span>
                             </div>
                         )}
                     </div>

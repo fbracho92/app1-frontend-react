@@ -72,6 +72,22 @@ export const AdvancedReportsView = memo(({
     const [showHistoryView, setShowHistoryView] = useState(false);
     const [auditHistoryList, setAuditHistoryList] = useState([]);
     const [directoryFilter, setDirectoryFilter] = useState('TODOS');
+    const [salesFilter, setSalesFilter] = useState('ALL');
+
+ const getSaleRetFlags = (sale) => {
+     const isFisc = ['FISCAL', 'FORMA_LIBRE', 'ELECTRONIC', 'ELECTRONIC_BILLING'].includes(sale.invoice_type);
+     const hasRet = parseFloat(sale.iva_retention_usd || 0) > 0;
+     const hasIva = parseFloat(sale.iva_usd || 0) > 0 || (parseFloat(sale.subtotal_taxable_usd || 0) > 0 && parseFloat(sale.iva_rate || 0) > 0);
+     const isSpe = sale.is_retention_agent === true;
+     return { hasRet, isRetPending: isFisc && sale.status !== 'ANULADO' && isSpe && hasIva && !hasRet };
+ };
+
+ const filteredSales = (detailedSales || []).filter((sale) => {
+     const { hasRet, isRetPending } = getSaleRetFlags(sale);
+     if (salesFilter === 'RET_PENDING') return isRetPending;
+     if (salesFilter === 'RET_DONE') return hasRet;
+     return true;
+ });
     
     return (
         /* --- VISTA: INTELIGENCIA DE NEGOCIOS (REDISEÑO PRO + DRILL DOWN + CIERRES) --- */
@@ -425,13 +441,18 @@ export const AdvancedReportsView = memo(({
                                 </div>
                             )}
                         </div>
-                        <div className="flex items-center gap-3 w-full md:w-auto justify-end">
-                            <span className="text-xs font-bold text-slate-500 uppercase bg-white px-3 py-1.5 rounded-lg border border-slate-200 hidden md:block">
-                                {detailedSales.length} Reg
-                            </span>
-                            <Button
-                                variant="primary"
-                                onClick={() => downloadCSV(detailedSales, 'Reporte_Ventas')}
+                        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
+                         <div className="flex bg-white p-1 rounded-xl border border-slate-200 text-[10px] font-bold">
+                             <button type="button" onClick={() => { setSalesFilter('ALL'); setSalesReportPage(1); }} className={`px-2.5 py-1 rounded-lg transition-colors ${salesFilter === 'ALL' ? 'bg-slate-800 text-white' : 'text-slate-500 hover:bg-slate-50'}`}>Todas</button>
+                             <button type="button" onClick={() => { setSalesFilter('RET_PENDING'); setSalesReportPage(1); }} className={`px-2.5 py-1 rounded-lg transition-colors ${salesFilter === 'RET_PENDING' ? 'bg-amber-500 text-white' : 'text-amber-700 hover:bg-amber-50'}`}>SPE Pend.</button>
+                             <button type="button" onClick={() => { setSalesFilter('RET_DONE'); setSalesReportPage(1); }} className={`px-2.5 py-1 rounded-lg transition-colors ${salesFilter === 'RET_DONE' ? 'bg-indigo-600 text-white' : 'text-indigo-700 hover:bg-indigo-50'}`}>Con Ret.</button>
+                         </div>
+                         <span className="text-xs font-bold text-slate-500 uppercase bg-white px-3 py-1.5 rounded-lg border border-slate-200 hidden md:block">
+                             {filteredSales.length} Reg
+                         </span>
+                         <Button
+                             variant="primary"
+                             onClick={() => downloadCSV(filteredSales, 'Reporte_Ventas')}
                                 className="!bg-green-600 hover:!bg-green-700 !px-4 !py-2.5 text-sm whitespace-nowrap w-full md:w-auto"
                             >
                                 <span>📥</span> Exportar Excel (.xls)
@@ -457,7 +478,7 @@ export const AdvancedReportsView = memo(({
                             <tbody className="divide-y divide-gray-100 bg-white">
                                 {(() => {
                                     const ITEMS_PER_PAGE = 50;
-                                    const filteredData = detailedSales;
+                                    const filteredData = filteredSales;
                                     const indexOfLast = salesReportPage * ITEMS_PER_PAGE;
                                     const indexOfFirst = indexOfLast - ITEMS_PER_PAGE;
                                     const currentData = filteredData.slice(indexOfFirst, indexOfLast);
@@ -532,7 +553,17 @@ export const AdvancedReportsView = memo(({
 
                                                         <td className="px-6 py-4">
                                                             <div className="font-bold text-gray-700 text-sm">{sale.client_name || sale.full_name || sale["Cliente"]}</div>
-                                                            <div className="text-[10px] text-gray-400">{sale.client_id || sale.id_number || sale["Documento"]}</div>
+                                                         <div className="text-[10px] text-gray-400">{sale.client_id || sale.id_number || sale["Documento"]}</div>
+                                                         {(() => {
+                                                             const { hasRet, isRetPending } = getSaleRetFlags(sale);
+                                                             if (hasRet) {
+                                                                 return <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-100 text-indigo-700 text-[9px] font-bold">🛡️ Ret. {Number(sale.iva_retention_pct || 0).toFixed(0)}%</span>;
+                                                             }
+                                                             if (isRetPending) {
+                                                                 return <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[9px] font-bold">⚠️ SPE • Ret. Pend.</span>;
+                                                             }
+                                                             return null;
+                                                         })()}
                                                         </td>
                                                         <td className="px-6 py-4 text-center">
                                                             <span className="px-2 py-1 bg-gray-100 border border-gray-200 rounded text-[10px] font-medium text-gray-500 truncate max-w-[100px] inline-block">

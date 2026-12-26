@@ -132,4 +132,13 @@ const registerRetention = async (req, res) => {
     }
 };
 
-module.exports = { createSale, getSale, voidSale, payCredit, billDeliveryNote, registerRetention };
+const removeRetention = async (req, res) => {
+    try {
+        const result = await saleService.removeIvaRetention(req.params.id, req.user.empresa_id);
+        res.json(result);
+    } catch (error) {
+        res.status(400).json({ error: error.message });
+    }
+};
+
+module.exports = { createSale, getSale, voidSale, payCredit, billDeliveryNote, registerRetention, removeRetention };

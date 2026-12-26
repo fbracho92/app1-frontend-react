@@ -649,13 +649,16 @@ export const printLegalDebtReport = async (ReportService, bcvRate, userIdentity 
 
 // --- HELPER COMPARTIDO: NORMALIZACIÓN CONTABLE DEL LIBRO DE VENTAS (SENIAT FORMA 30) ---
 const buildSalesBookDataset = (sales, currentRate = 1) => {
-    const rows = [];
+    const regularRows = [];
+    const priorRetentionRows = [];
     const totals = {
         exento: 0,
         base16: 0,
         iva16: 0,
         base8: 0,
         iva8: 0,
+        ivaRetenidoActual: 0,
+        ivaRetenidoAnterior: 0,
         ivaRetenido: 0,
         igtf: 0
     };
@@ -683,64 +686,124 @@ const buildSalesBookDataset = (sales, currentRate = 1) => {
         const cleanIdNumber = sanitizePDF(s.id_number || 'GENERICO');
         const compRet = s.iva_retention_voucher ? sanitizePDF(s.iva_retention_voucher) : '-';
 
-        rows.push({
-            isCreditNote: false,
-            fecha: new Date(s.created_at).toLocaleDateString('es-VE'),
-            rif: cleanIdNumber,
-            razonSocial: cleanClientName,
-            tipo: '01-Reg',
-            factura: s.invoice_number || '-',
-            control: s.control_number || '-',
-            notaCredito: '-',
-            total: totalBs,
-            exento: exentoBs,
-            base: baseBs,
-            alicuota: ivaPctLabel,
-            iva: ivaBs,
-            ivaRetenido: retBs,
-            compRetencion: compRet,
-            igtf: igtfBs
-        });
+        // Compatibilidad si la API aún no devolviese los flags de período
+        const inSalePeriod = s.in_sale_period !== undefined ? Boolean(s.in_sale_period) : true;
+        const inRetentionPeriod = s.in_retention_period !== undefined ? Boolean(s.in_retention_period) : (retBs > 0);
+        const retFechaLabel = s.iva_retention_date_fmt
+            || (s.iva_retention_date ? new Date(String(s.iva_retention_date).split('T')[0] + 'T00:00:00').toLocaleDateString('es-VE') : '-');
 
-        if (s.status === 'ANULADO') {
-            rows.push({
-                isCreditNote: true,
+        if (inSalePeriod) {
+            const showRetHere = inRetentionPeriod && retBs > 0;
+            const rowRetBs = showRetHere ? retBs : 0;
+            const rowCompRet = showRetHere ? compRet : '-';
+
+            regularRows.push({
+                isCreditNote: false,
+                isPriorRetention: false,
                 fecha: new Date(s.created_at).toLocaleDateString('es-VE'),
                 rif: cleanIdNumber,
                 razonSocial: cleanClientName,
-                tipo: '03-Anul',
+                tipo: '01-Reg',
                 factura: s.invoice_number || '-',
-                control: s.credit_note_control || s.control_number || '-',
-                notaCredito: s.credit_note_number || `NC-${s.id}`,
-                total: -totalBs,
-                exento: -exentoBs,
-                base: -baseBs,
+                control: s.control_number || '-',
+                notaCredito: '-',
+                total: totalBs,
+                exento: exentoBs,
+                base: baseBs,
                 alicuota: ivaPctLabel,
-                iva: -ivaBs,
-                ivaRetenido: -retBs,
-                compRetencion: compRet,
-                igtf: -igtfBs
+                iva: ivaBs,
+                ivaRetenido: rowRetBs,
+                compRetencion: rowCompRet,
+                igtf: igtfBs
             });
-        } else {
-            totals.exento += exentoBs;
-            if (Math.abs(rowIvaRate - 0.08) < 0.001) {
-                totals.base8 += baseBs;
-                totals.iva8 += ivaBs;
-            } else if (rowIvaRate > 0) {
-                totals.base16 += baseBs;
-                totals.iva16 += ivaBs;
+
+            if (s.status === 'ANULADO') {
+                regularRows.push({
+                    isCreditNote: true,
+                    isPriorRetention: false,
+                    fecha: new Date(s.created_at).toLocaleDateString('es-VE'),
+                    rif: cleanIdNumber,
+                    razonSocial: cleanClientName,
+                    tipo: '03-Anul',
+                    factura: s.invoice_number || '-',
+                    control: s.credit_note_control || s.control_number || '-',
+                    notaCredito: s.credit_note_number || `NC-${s.id}`,
+                    total: -totalBs,
+                    exento: -exentoBs,
+                    base: -baseBs,
+                    alicuota: ivaPctLabel,
+                    iva: -ivaBs,
+                    ivaRetenido: -rowRetBs,
+                    compRetencion: rowCompRet,
+                    igtf: -igtfBs
+                });
+            } else {
+                totals.exento += exentoBs;
+                if (Math.abs(rowIvaRate - 0.08) < 0.001) {
+                    totals.base8 += baseBs;
+                    totals.iva8 += ivaBs;
+                } else if (rowIvaRate > 0) {
+                    totals.base16 += baseBs;
+                    totals.iva16 += ivaBs;
+                }
+                totals.ivaRetenidoActual += rowRetBs;
+                totals.igtf += igtfBs;
             }
-            totals.ivaRetenido += retBs;
-            totals.igtf += igtfBs;
+        } else if (inRetentionPeriod && retBs > 0) {
+            // Comprobante fechado en ESTE período cuya factura se declaró en un período ANTERIOR
+            priorRetentionRows.push({
+                isCreditNote: false,
+                isPriorRetention: true,
+                fecha: retFechaLabel,
+                rif: cleanIdNumber,
+                razonSocial: cleanClientName,
+                tipo: '04-Ret',
+                factura: s.invoice_number || '-',
+                control: s.control_number || '-',
+                notaCredito: '-',
+                total: 0,
+                exento: 0,
+                base: 0,
+                alicuota: '-',
+                iva: 0,
+                ivaRetenido: retBs,
+                compRetencion: compRet,
+                igtf: 0
+            });
+
+            if (s.status === 'ANULADO') {
+                priorRetentionRows.push({
+                    isCreditNote: true,
+                    isPriorRetention: false,
+                    fecha: retFechaLabel,
+                    rif: cleanIdNumber,
+                    razonSocial: cleanClientName,
+                    tipo: '03-Anul',
+                    factura: s.invoice_number || '-',
+                    control: s.credit_note_control || s.control_number || '-',
+                    notaCredito: s.credit_note_number || `NC-${s.id}`,
+                    total: 0,
+                    exento: 0,
+                    base: 0,
+                    alicuota: '-',
+                    iva: 0,
+                    ivaRetenido: -retBs,
+                    compRetencion: compRet,
+                    igtf: 0
+                });
+            } else {
+                totals.ivaRetenidoAnterior += retBs;
+            }
         }
     });
 
+    totals.ivaRetenido = totals.ivaRetenidoActual + totals.ivaRetenidoAnterior;
     totals.totalBaseGravada = totals.base16 + totals.base8;
     totals.totalDebitoFiscal = totals.iva16 + totals.iva8;
     totals.netoDebitoFiscal = totals.totalDebitoFiscal - totals.ivaRetenido;
     totals.totalVentas = totals.exento + totals.totalBaseGravada + totals.totalDebitoFiscal + totals.igtf;
 
-    return { rows, totals };
+    return { rows: [...regularRows, ...priorRetentionRows], totals };
 };
 
 // --- LIBRO DE VENTAS SENIAT PDF (CON RETENCIONES Y DESGLOSE POR ALÍCUOTA) ---
@@ -810,51 +873,58 @@ export const printSalesBookPDF = async (reportDateRange, ReportService, identity
                 14: { halign: 'right' }
             },
             didParseCell: (data) => {
-                if (data.section === 'body' && data.row.raw[3] === '03-Anul') {
-                    data.cell.styles.textColor = colors.red;
-                    data.cell.styles.fillColor = data.row.index % 2 === 0 ? [254, 226, 226] : [254, 202, 202];
-                }
-            }
-        });
+             if (data.section === 'body') {
+                 if (data.row.raw[3] === '03-Anul') {
+                     data.cell.styles.textColor = colors.red;
+                     data.cell.styles.fillColor = data.row.index % 2 === 0 ? [254, 226, 226] : [254, 202, 202];
+                 } else if (data.row.raw[3] === '04-Ret') {
+                     data.cell.styles.textColor = [55, 48, 163];
+                     data.cell.styles.fillColor = [238, 242, 255];
+                 }
+             }
+         }
+     });
 
-        let finalY = doc.lastAutoTable.finalY + 8;
-        if (finalY > 130) { doc.addPage(); finalY = 20; }
+     let finalY = doc.lastAutoTable.finalY + 8;
+     if (finalY > 125) { doc.addPage(); finalY = 20; }
 
-        doc.setFontSize(10);
-        doc.setTextColor(0);
-        doc.setFont('helvetica', 'bold');
-        doc.text('RESUMEN DEL PERIODO - FORMA 30 SENIAT (En Bolivares):', 14, finalY);
+     doc.setFontSize(10);
+     doc.setTextColor(0);
+     doc.setFont('helvetica', 'bold');
+     doc.text('RESUMEN DEL PERIODO - FORMA 30 SENIAT (En Bolivares):', 14, finalY);
 
-        autoTable(doc, {
-            startY: finalY + 3,
-            head: [['CONCEPTO TRIBUTARIO', 'BASE IMPONIBLE (Bs)', 'DEBITO FISCAL / TRIBUTO (Bs)']],
-            body: [
-                ['Ventas Internas No Gravadas (Exentas)', formatBs(totals.exento), '0,00'],
-                ['Ventas Internas Gravadas - Alicuota General (16%)', formatBs(totals.base16), formatBs(totals.iva16)],
-                ['Ventas Internas Gravadas - Alicuota Reducida (8%)', formatBs(totals.base8), formatBs(totals.iva8)],
-                ['SUBTOTAL VENTAS Y DEBITO FISCAL (IVA)', formatBs(totals.exento + totals.totalBaseGravada), formatBs(totals.totalDebitoFiscal)],
-                ['(-) IVA Retenido por Compradores (Agentes de Retencion)', '0,00', totals.ivaRetenido > 0 ? `-${formatBs(totals.ivaRetenido)}` : '0,00'],
-                ['(=) NETO DEBITO FISCAL DEL PERIODO', formatBs(totals.totalBaseGravada), formatBs(totals.netoDebitoFiscal)],
-                ['Percepcion IGTF (3%) - Declaracion Separada', '0,00', formatBs(totals.igtf)]
-            ],
-            theme: 'grid',
-            styles: { fontSize: 8, cellPadding: 2 },
-            headStyles: { fillColor: [220, 220, 220], textColor: 0, fontStyle: 'bold' },
-            columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } },
-            didParseCell: (data) => {
-                if (data.section === 'body' && (data.row.index === 3 || data.row.index === 5)) {
-                    data.cell.styles.fontStyle = 'bold';
-                    data.cell.styles.fillColor = [241, 245, 249];
-                }
-            },
-            tableWidth: 185,
-            margin: { left: 14 }
-        });
+     autoTable(doc, {
+         startY: finalY + 3,
+         head: [['CONCEPTO TRIBUTARIO', 'BASE IMPONIBLE (Bs)', 'DEBITO FISCAL / TRIBUTO (Bs)']],
+         body: [
+             ['Ventas Internas No Gravadas (Exentas)', formatBs(totals.exento), '0,00'],
+             ['Ventas Internas Gravadas - Alicuota General (16%)', formatBs(totals.base16), formatBs(totals.iva16)],
+             ['Ventas Internas Gravadas - Alicuota Reducida (8%)', formatBs(totals.base8), formatBs(totals.iva8)],
+             ['SUBTOTAL VENTAS Y DEBITO FISCAL (IVA)', formatBs(totals.exento + totals.totalBaseGravada), formatBs(totals.totalDebitoFiscal)],
+             ['(-) Retenciones IVA (Facturas del Periodo)', '0,00', totals.ivaRetenidoActual > 0 ? `-${formatBs(totals.ivaRetenidoActual)}` : '0,00'],
+             ['(-) Retenciones IVA (Facturas de Periodos Anteriores)', '0,00', totals.ivaRetenidoAnterior > 0 ? `-${formatBs(totals.ivaRetenidoAnterior)}` : '0,00'],
+             ['(=) NETO DEBITO FISCAL DEL PERIODO', formatBs(totals.totalBaseGravada), formatBs(totals.netoDebitoFiscal)],
+             ['Percepcion IGTF (3%) - Declaracion Separada', '0,00', formatBs(totals.igtf)]
+         ],
+         theme: 'grid',
+         styles: { fontSize: 8, cellPadding: 2 },
+         headStyles: { fillColor: [220, 220, 220], textColor: 0, fontStyle: 'bold' },
+         columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } },
+         didParseCell: (data) => {
+             if (data.section === 'body' && (data.row.index === 3 || data.row.index === 6)) {
+                 data.cell.styles.fontStyle = 'bold';
+                 data.cell.styles.fillColor = [241, 245, 249];
+             }
+         },
+         tableWidth: 190,
+         margin: { left: 14 }
+     });
 
-        const bottomY = doc.lastAutoTable.finalY + 12;
-        doc.setFontSize(7);
-        doc.setTextColor(130);
-        doc.text('Registro sin tachaduras ni enmiendas conforme a la Providencia Administrativa SNAT/2011/0071 y Reglamento de la Ley de IVA.', 14, bottomY);
+     const bottomY = doc.lastAutoTable.finalY + 12;
+     doc.setFontSize(7);
+     doc.setTextColor(130);
+     doc.text('Tipos: 01-Reg = Factura regular | 03-Anul = Nota de Credito / Anulacion | 04-Ret = Retencion de factura de periodo anterior.', 14, bottomY - 4);
+     doc.text('Registro sin tachaduras ni enmiendas conforme a la Providencia Administrativa SNAT/2011/0071 y Reglamento de la Ley de IVA.', 14, bottomY);
         doc.setDrawColor(0);
         doc.line(230, bottomY, 330, bottomY);
         doc.text('Firma del Contribuyente / Rep. Legal', 255, bottomY + 4);
@@ -890,7 +960,8 @@ export const exportSalesBookExcel = async (reportDateRange, ReportService, ident
                 .num { text-align: right; mso-number-format:"#,##0.00"; }
                 .txt { mso-number-format:"\\@"; }
                 .anul { color: #dc2626; background: #fee2e2; }
-                .bold { font-weight: bold; background: #f1f5f9; }
+             .ret { color: #3730a3; background: #eef2ff; }
+             .bold { font-weight: bold; background: #f1f5f9; }
             </style></head>
             <body>
                 <h3>LIBRO DE VENTAS - ${companyName} (${companyRif})</h3>
@@ -906,7 +977,7 @@ export const exportSalesBookExcel = async (reportDateRange, ReportService, ident
                     </thead>
                     <tbody>
                         ${rows.map(r => `
-                            <tr class="${r.isCreditNote ? 'anul' : ''}">
+                            <tr class="${r.isCreditNote ? 'anul' : (r.isPriorRetention ? 'ret' : '')}">
                                 <td class="txt">${r.fecha}</td>
                                 <td class="txt">${r.rif}</td>
                                 <td class="txt">${r.razonSocial}</td>
@@ -937,7 +1008,8 @@ export const exportSalesBookExcel = async (reportDateRange, ReportService, ident
                         <tr><td>Ventas Internas Gravadas - Alicuota General (16%)</td><td class="num">${fmtNum(totals.base16)}</td><td class="num">${fmtNum(totals.iva16)}</td></tr>
                         <tr><td>Ventas Internas Gravadas - Alicuota Reducida (8%)</td><td class="num">${fmtNum(totals.base8)}</td><td class="num">${fmtNum(totals.iva8)}</td></tr>
                         <tr class="bold"><td>SUBTOTAL VENTAS Y DEBITO FISCAL</td><td class="num">${fmtNum(totals.exento + totals.totalBaseGravada)}</td><td class="num">${fmtNum(totals.totalDebitoFiscal)}</td></tr>
-                        <tr><td>(-) IVA Retenido por Compradores</td><td class="num">0,00</td><td class="num">${totals.ivaRetenido > 0 ? `-${fmtNum(totals.ivaRetenido)}` : '0,00'}</td></tr>
+                        <tr><td>(-) Retenciones IVA (Facturas del Periodo)</td><td class="num">0,00</td><td class="num">${totals.ivaRetenidoActual > 0 ? `-${fmtNum(totals.ivaRetenidoActual)}` : '0,00'}</td></tr>
+                     <tr><td>(-) Retenciones IVA (Facturas de Periodos Anteriores)</td><td class="num">0,00</td><td class="num">${totals.ivaRetenidoAnterior > 0 ? `-${fmtNum(totals.ivaRetenidoAnterior)}` : '0,00'}</td></tr>
                         <tr class="bold"><td>(=) NETO DEBITO FISCAL DEL PERIODO</td><td class="num">${fmtNum(totals.totalBaseGravada)}</td><td class="num">${fmtNum(totals.netoDebitoFiscal)}</td></tr>
                         <tr><td>Percepcion IGTF (3%) - Declaracion Separada</td><td class="num">0,00</td><td class="num">${fmtNum(totals.igtf)}</td></tr>
                     </tbody>
@@ -1051,28 +1123,35 @@ export const downloadCSV = (data, fileName, bcvRate) => {
         });
 
     } else {
-        orderedHeaders = ["Doc. Legal / Ref", "Control", "Fecha", "Cliente", "Documento", "Items", "Estado", "Pago", "IGTF (Bs)", "Total Ref", `Total ${tenantConfig.primaryCurrency}`];
-        rowMapper = (row) => {
-            const igtfUsd = parseFloat(row.igtf_usd || 0);
-            const rate = parseFloat(row.bcv_rate_snapshot || bcvRate || 0);
-            const igtfVes = parseFloat(row.igtf_ves || (igtfUsd * rate) || 0);
-            const realUsd = parseFloat(row.total_usd || 0) + igtfUsd;
-            const realVes = parseFloat(row.total_ves || 0) + igtfVes;
-            return {
-                "Doc. Legal / Ref": row.fiscal_invoice_number || row.correlativo_interno || row.id || row.sale_id,
-                "Control": row.fiscal_control_number || row.control_number || '-',
-                "Fecha": new Date(row.created_at).toLocaleString('es-VE'),
-                "Cliente": row.full_name || row.client_name || 'Consumidor Final',
-                "Documento": row.client_id || row.id_number || 'N/A',
-                "Items": row.items_comprados || 'Sin detalle',
-                "Estado": row.status,
-                "Pago": row.payment_method,
-                "IGTF (Bs)": formatExcel(igtfVes),
-                "Total Ref": formatExcel(realUsd),
-                [`Total ${tenantConfig.primaryCurrency}`]: formatExcel(realVes)
-            };
-        };
-    }
+     orderedHeaders = ["Doc. Legal / Ref", "Control", "Fecha", "Cliente", "Documento", "Items", "Estado", "Pago", "IGTF (Bs)", "IVA Ret. (Bs)", "Comp. Ret.", "Saldo Pend. (Ref)", "Total Ref", `Total ${tenantConfig.primaryCurrency}`];
+     rowMapper = (row) => {
+         const igtfUsd = parseFloat(row.igtf_usd || 0);
+         const rate = parseFloat(row.bcv_rate_snapshot || bcvRate || 0);
+         const igtfVes = parseFloat(row.igtf_ves || (igtfUsd * rate) || 0);
+         const retUsd = parseFloat(row.iva_retention_usd || 0);
+         const retVes = parseFloat(row.iva_retention_ves || (retUsd * rate) || 0);
+         const paidUsd = row.amount_paid_usd !== undefined ? parseFloat(row.amount_paid_usd || 0) : parseFloat(row.total_usd || 0);
+         const remainingUsd = row.status === 'ANULADO' ? 0 : Math.max(0, parseFloat(row.total_usd || 0) - paidUsd - retUsd);
+         const realUsd = parseFloat(row.total_usd || 0) + igtfUsd;
+         const realVes = parseFloat(row.total_ves || 0) + igtfVes;
+         return {
+             "Doc. Legal / Ref": row.fiscal_invoice_number || row.correlativo_interno || row.id || row.sale_id,
+             "Control": row.fiscal_control_number || row.control_number || '-',
+             "Fecha": new Date(row.created_at).toLocaleString('es-VE'),
+             "Cliente": row.full_name || row.client_name || 'Consumidor Final',
+             "Documento": row.client_id || row.id_number || 'N/A',
+             "Items": row.items_comprados || 'Sin detalle',
+             "Estado": row.status,
+             "Pago": row.payment_method,
+             "IGTF (Bs)": formatExcel(igtfVes),
+             "IVA Ret. (Bs)": formatExcel(retVes),
+             "Comp. Ret.": row.iva_retention_voucher || '-',
+             "Saldo Pend. (Ref)": formatExcel(remainingUsd),
+             "Total Ref": formatExcel(realUsd),
+             [`Total ${tenantConfig.primaryCurrency}`]: formatExcel(realVes)
+         };
+     };
+ }
 
     let htmlTable = `
         <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
@@ -1109,8 +1188,8 @@ export const downloadCSV = (data, fileName, bcvRate) => {
             if (value === null || value === undefined) value = '';
 
            const isIntCol = /TRANSACCIONES/i.test(header);
-            const isQtyCol = /CANTIDAD|SALDO/i.test(header);
-            const isNumericCol = /TOTAL|COSTO|IGTF/i.test(header);
+         const isQtyCol = /CANTIDAD|SALDO FINAL/i.test(header);
+         const isNumericCol = /TOTAL|COSTO|IGTF|IVA RET|SALDO PEND/i.test(header);
             let cssClass = "txt";
             if (isIntCol) cssClass = "int";
             else if (isQtyCol) cssClass = "qty";
