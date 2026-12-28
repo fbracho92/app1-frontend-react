@@ -306,7 +306,7 @@ export const SaleDetailModal = ({
                 <div class="text-left font-sans space-y-3.5 mt-3">
                     <div class="bg-blue-50 border border-blue-100 rounded-xl p-3 text-xs text-blue-800">
                         <p class="font-bold">IVA real de esta factura: Bs ${ivaVesExact.toLocaleString('es-VE', { minimumFractionDigits: 2 })} (Ref ${ivaUsd.toFixed(2)})</p>
-                        <p class="text-[10px] text-blue-600 mt-0.5">75%: Bs ${(ivaVesExact * 0.75).toLocaleString('es-VE', { minimumFractionDigits: 2 })} &nbsp;|&nbsp; 100%: Bs ${ivaVesExact.toLocaleString('es-VE', { minimumFractionDigits: 2 })}</p>
+                        <p class="text-[10px] text-blue-600 mt-0.5">75%: Bs ${(ivaVesExact * 0.75).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} &nbsp;|&nbsp; 100%: Bs ${ivaVesExact.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                     </div>
                     <div>
                         <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">N° Comprobante del Cliente SPE (14 dígitos)</label>
@@ -347,6 +347,16 @@ export const SaleDetailModal = ({
                 denyButton: 'bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition-colors',
                 cancelButton: 'bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider',
                 actions: 'flex flex-wrap gap-2 mt-5 w-full justify-end'
+            },
+			didOpen: () => {
+                const pctSelect = document.getElementById('swal-ret-pct');
+                const vesInput = document.getElementById('swal-ret-ves');
+                if (pctSelect && vesInput) {
+                    pctSelect.addEventListener('change', () => {
+                        vesInput.value = '';
+                        vesInput.placeholder = `Automático (${pctSelect.value}% del IVA)`;
+                    });
+                }
             },
             preConfirm: () => {
                 const voucher = document.getElementById('swal-ret-voucher').value.trim();
