@@ -1,5 +1,8 @@
 // backend/src/controllers/system.controller.js
 const pool = require('../config/db');
+const { encryptJSON } = require('../utils/cryptoHelper');
+const { getTenantDigitalConfig } = require('../utils/digitalInvoicingConfig');
+const { getAdapter } = require('../services/digitalInvoicing');
 
 // 🛡️ UTILIDAD DE BLINDAJE: Sanitización estricta UTF-8 
 // Elimina caracteres invisibles que causan errores de "Correlativos No Visibles"
@@ -400,6 +403,170 @@ const updateTenantSettings = async (req, res) => {
     }
 };
 
+// 🌐 [NUEVO] Leer configuración digital del inquilino (NUNCA devuelve la clave en texto plano)
+const getDigitalConfig = async (req, res) => {
+    try {
+        const empresaId = req.user.empresa_id;
+        const config = await getTenantDigitalConfig(pool, empresaId);
+
+        res.status(200).json({
+            success: true,
+            data: {
+                provider: config.provider,
+                env: config.env,
+                apiUrl: config.apiUrl || '',
+                serie: config.serie || 'A',
+                hasCredentials: Boolean(config.credentials && (config.credentials.usuario || config.credentials.apiKey)),
+                usuarioMask: config.credentials?.usuario
+                    ? `${String(config.credentials.usuario).slice(0, 3)}***`
+                    : '',
+                foliosRemaining: config.foliosRemaining,
+                printerName: config.printerName || '',
+                printerRif: config.printerRif || '',
+                providence: config.providence || '',
+                lastCheckAt: config.lastCheckAt
+            }
+        });
+    } catch (error) {
+        console.error('❌ Error leyendo config digital:', error);
+        res.status(500).json({ error: 'Error al leer la configuración de imprenta digital.' });
+    }
+};
+
+// 🌐 [NUEVO] Guardar configuración digital cifrada (AES-256-GCM) por empresa_id
+const updateDigitalConfig = async (req, res) => {
+    const client = await pool.connect();
+    try {
+        const empresaId = req.user.empresa_id;
+        const {
+            provider,
+            env,
+            apiUrl,
+            serie,
+            usuario,
+            password,
+            apiKey
+        } = req.body;
+
+        const validProviders = ['SANDBOX', 'THE_FACTORY_HKA', 'CUSTOM_REST'];
+        const safeProvider = validProviders.includes(String(provider || '').toUpperCase())
+            ? String(provider).toUpperCase()
+            : 'SANDBOX';
+        const safeEnv = String(env || 'TEST').toUpperCase() === 'PROD' ? 'PROD' : 'TEST';
+        const safeSerie = sanitizeText(serie || 'A').toUpperCase() || 'A';
+        const safeApiUrl = apiUrl ? String(apiUrl).trim() : null;
+
+        await client.query('BEGIN');
+
+        // Leer credenciales actuales por si el admin solo actualiza URL/serie y deja password vacío
+        const currentRes = await client.query(
+            'SELECT digital_credentials_enc FROM empresas WHERE id = $1 LIMIT 1',
+            [empresaId]
+        );
+        let newCredentialsEnc = currentRes.rows[0]?.digital_credentials_enc || null;
+
+        if (usuario || password || apiKey) {
+            const payload = {
+                usuario: usuario ? String(usuario).trim() : '',
+                password: password ? String(password).trim() : '',
+                apiKey: apiKey ? String(apiKey).trim() : ''
+            };
+            newCredentialsEnc = encryptJSON(payload);
+        }
+
+        const result = await client.query(`
+            UPDATE empresas
+            SET digital_provider = $1,
+                digital_env = $2,
+                digital_api_url = $3,
+                digital_serie = $4,
+                digital_credentials_enc = $5
+            WHERE id = $6
+            RETURNING id, digital_provider, digital_env, digital_api_url, digital_serie, digital_folios_remaining,
+                      digital_printer_name, digital_printer_rif, digital_printer_providence, digital_last_check_at
+        `, [safeProvider, safeEnv, safeApiUrl, safeSerie, newCredentialsEnc, empresaId]);
+
+        await client.query(`
+            INSERT INTO audit_logs (user_id, user_name, action, module, details, new_values, created_at, empresa_id)
+            VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7)
+        `, [
+            req.user.id || 1,
+            req.user.username || 'ADMIN',
+            'UPDATE_DIGITAL_CONFIG',
+            'ADMINISTRACION',
+            `Actualizó imprenta digital: ${safeProvider} (${safeEnv}, Serie ${safeSerie})`,
+            JSON.stringify({ provider: safeProvider, env: safeEnv, serie: safeSerie, apiUrl: safeApiUrl }),
+            empresaId
+        ]);
+
+        await client.query('COMMIT');
+        res.status(200).json({ success: true, message: 'Configuración digital guardada de forma segura.', data: result.rows[0] });
+    } catch (error) {
+        await client.query('ROLLBACK');
+        console.error('❌ Error guardando config digital:', error);
+        res.status(500).json({ error: 'Error al guardar la configuración de imprenta digital.' });
+    } finally {
+        client.release();
+    }
+};
+
+// 🌐 [NUEVO] Probar conexión en vivo contra la imprenta digital del inquilino
+const testDigitalConnection = async (req, res) => {
+    try {
+        const empresaId = req.user.empresa_id;
+        const storedConfig = await getTenantDigitalConfig(pool, empresaId);
+
+        // Permite probar tanto con credenciales ya guardadas como con las recién escritas en el formulario
+        const body = req.body || {};
+        const provider = body.provider || storedConfig.provider || 'SANDBOX';
+        const env = body.env || storedConfig.env || 'TEST';
+        const testConfig = {
+            ...storedConfig,
+            provider,
+            env,
+            apiUrl: body.apiUrl || storedConfig.apiUrl,
+            serie: body.serie || storedConfig.serie,
+            credentials: (body.usuario || body.password || body.apiKey)
+                ? {
+                    usuario: body.usuario || storedConfig.credentials?.usuario || '',
+                    password: body.password || storedConfig.credentials?.password || '',
+                    apiKey: body.apiKey || storedConfig.credentials?.apiKey || ''
+                }
+                : storedConfig.credentials
+        };
+
+        const adapter = getAdapter(provider);
+        const testRes = await adapter.testConnection(testConfig);
+
+        // Actualizar caché de folios y datos de imprenta si la prueba fue exitosa
+        if (testRes?.ok) {
+            await pool.query(`
+                UPDATE empresas
+                SET digital_folios_remaining = COALESCE($1, digital_folios_remaining),
+                    digital_printer_name = COALESCE($2, digital_printer_name),
+                    digital_printer_rif = COALESCE($3, digital_printer_rif),
+                    digital_printer_providence = COALESCE($4, digital_printer_providence),
+                    digital_last_check_at = NOW()
+                WHERE id = $5
+            `, [
+                testRes.foliosRemaining ?? null,
+                testRes.printerName ?? null,
+                testRes.printerRif ?? null,
+                testRes.providence ?? null,
+                empresaId
+            ]);
+        }
+
+        res.status(200).json({ success: true, data: testRes });
+    } catch (error) {
+        console.error('❌ Error probando conexión digital:', error.message);
+        res.status(400).json({
+            success: false,
+            error: error.response?.data?.mensaje || error.message || 'No se pudo conectar con la imprenta digital.'
+        });
+    }
+};
+
 module.exports = {
     getSequences,
     updateSequence,
@@ -408,5 +575,8 @@ module.exports = {
     getRegisters,   
     updateRegister,   
     createRegister,
-    updateTenantSettings
+    updateTenantSettings,
+	getDigitalConfig,
+    updateDigitalConfig,
+    testDigitalConnection
 };

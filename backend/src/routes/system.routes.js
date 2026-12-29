@@ -47,4 +47,9 @@ router.post('/registers', verifyToken, requireAdmin, systemController.createRegi
 // 🏢 [NUEVO SAAS] Ruta para guardar configuraci\u00F3n aislada de la empresa (Solo Admin)
 router.put('/tenant-settings', verifyToken, requireAdmin, systemController.updateTenantSettings);
 
+// 🌐 [NUEVO] Rutas de Imprenta Digital Multi-Tenant (Solo Admin)
+router.get('/digital/config', verifyToken, requireAdmin, systemController.getDigitalConfig);
+router.put('/digital/config', verifyToken, requireAdmin, systemController.updateDigitalConfig);
+router.post('/digital/test-connection', verifyToken, requireAdmin, systemController.testDigitalConnection);
+
 module.exports = router;

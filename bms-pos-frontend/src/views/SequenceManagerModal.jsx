@@ -34,6 +34,25 @@ export const SequenceManagerModal = ({ isOpen, onClose, setReceiptPreview }) => 
         }
     });
     const [isSavingTenant, setIsSavingTenant] = useState(false);
+	
+	const [digitalForm, setDigitalForm] = useState({
+        provider: 'SANDBOX',
+        env: 'TEST',
+        apiUrl: '',
+        serie: 'A',
+        usuario: '',
+        password: '',
+        apiKey: '',
+        hasCredentials: false,
+        foliosRemaining: 0,
+        printerName: '',
+        printerRif: '',
+        providence: '',
+        lastCheckAt: null
+    });
+    const [isTestingDigital, setIsTestingDigital] = useState(false);
+    const [digitalTestStatus, setDigitalTestStatus] = useState(null); // { ok, message }
+    const [showDigitalPass, setShowDigitalPass] = useState(false);
 
     const [registers, setRegisters] = useState([]);
     const [selectedRegId, setSelectedRegId] = useState(null);
@@ -103,6 +122,28 @@ export const SequenceManagerModal = ({ isOpen, onClose, setReceiptPreview }) => 
 
             const resSeq = await SystemService.getSequences();
             setSequences(resSeq.data);
+			
+			try {
+                const resDig = await SystemService.getDigitalConfig();
+                if (resDig.data?.data) {
+                    const d = resDig.data.data;
+                    setDigitalForm(prev => ({
+                        ...prev,
+                        provider: d.provider || 'SANDBOX',
+                        env: d.env || 'TEST',
+                        apiUrl: d.apiUrl || '',
+                        serie: d.serie || 'A',
+                        hasCredentials: Boolean(d.hasCredentials),
+                        foliosRemaining: Number(d.foliosRemaining || 0),
+                        printerName: d.printerName || '',
+                        printerRif: d.printerRif || '',
+                        providence: d.providence || '',
+                        lastCheckAt: d.lastCheckAt || null
+                    }));
+                }
+            } catch (e) {
+                console.warn('Config digital aún no disponible:', e.message);
+            }
         } catch (error) {
             console.error(error);
             Swal.fire('Error', 'No se pudo cargar el módulo de estaciones.', 'error');
@@ -177,6 +218,18 @@ export const SequenceManagerModal = ({ isOpen, onClose, setReceiptPreview }) => 
                     }
                 }
             };
+			if (tenantForm.configFiscal.invoiceMode === 'ELECTRONIC') {
+                await SystemService.updateDigitalConfig({
+                    provider: digitalForm.provider,
+                    env: digitalForm.env,
+                    apiUrl: digitalForm.apiUrl,
+                    serie: digitalForm.serie,
+                    usuario: digitalForm.usuario || undefined,
+                    password: digitalForm.password || undefined,
+                    apiKey: digitalForm.apiKey || undefined
+                });
+            }
+			
             localStorage.setItem('bms_user', JSON.stringify(updatedUser));
 
             Swal.fire({
@@ -192,6 +245,39 @@ export const SequenceManagerModal = ({ isOpen, onClose, setReceiptPreview }) => 
             Swal.fire('Error', error.message, 'error');
         } finally {
             setIsSavingTenant(false);
+        }
+    };
+	
+	const handleTestDigitalConnection = async () => {
+        setIsTestingDigital(true);
+        setDigitalTestStatus(null);
+        try {
+            const res = await SystemService.testDigitalConnection({
+                provider: digitalForm.provider,
+                env: digitalForm.env,
+                apiUrl: digitalForm.apiUrl,
+                serie: digitalForm.serie,
+                usuario: digitalForm.usuario || undefined,
+                password: digitalForm.password || undefined,
+                apiKey: digitalForm.apiKey || undefined
+            });
+            const info = res.data?.data || {};
+            setDigitalTestStatus({ ok: true, message: info.message || 'Conexión exitosa con la imprenta.' });
+            setDigitalForm(prev => ({
+                ...prev,
+                foliosRemaining: info.foliosRemaining ?? prev.foliosRemaining,
+                printerName: info.printerName || prev.printerName,
+                printerRif: info.printerRif || prev.printerRif,
+                providence: info.providence || prev.providence,
+                lastCheckAt: new Date().toISOString()
+            }));
+        } catch (err) {
+            setDigitalTestStatus({
+                ok: false,
+                message: err.response?.data?.error || 'Error al validar credenciales con la imprenta.'
+            });
+        } finally {
+            setIsTestingDigital(false);
         }
     };
 
@@ -622,6 +708,123 @@ export const SequenceManagerModal = ({ isOpen, onClose, setReceiptPreview }) => 
                                                     <option value="FISCAL_PRINTER">Máquina Fiscal (Impresora Serial)</option>
                                                     <option value="ELECTRONIC">Facturación Electrónica (SENIAT)</option>
                                                 </select>
+												{tenantForm.configFiscal.invoiceMode === 'ELECTRONIC' && (
+                                                <div className="mt-3 p-4 rounded-2xl border border-indigo-200 bg-indigo-50/40 space-y-3.5 animate-fade-in">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-[10px] font-black text-indigo-700 uppercase tracking-widest flex items-center gap-1.5">
+                                                            <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
+                                                            Imprenta Digital Autorizada
+                                                        </span>
+                                                        <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${digitalForm.env === 'PROD' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                                                            {digitalForm.env === 'PROD' ? 'Producción' : 'Sandbox / Demo'}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                        <div>
+                                                            <label className="block text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Proveedor</label>
+                                                            <select
+                                                                value={digitalForm.provider}
+                                                                onChange={(e) => setDigitalForm(prev => ({ ...prev, provider: e.target.value }))}
+                                                                className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-700 outline-none focus:border-indigo-400"
+                                                            >
+                                                                <option value="SANDBOX">Sandbox / Pruebas (BMS)</option>
+                                                                <option value="THE_FACTORY_HKA">The Factory HKA (Nativo)</option>
+                                                                <option value="CUSTOM_REST">Otra Imprenta (API REST)</option>
+                                                            </select>
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Ambiente</label>
+                                                            <select
+                                                                value={digitalForm.env}
+                                                                onChange={(e) => setDigitalForm(prev => ({ ...prev, env: e.target.value }))}
+                                                                className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-700 outline-none focus:border-indigo-400"
+                                                            >
+                                                                <option value="TEST">Pruebas / Demo</option>
+                                                                <option value="PROD">Producción Fiscal</option>
+                                                            </select>
+                                                        </div>
+                                                    </div>
+
+                                                    {digitalForm.provider !== 'SANDBOX' && (
+                                                        <div className="space-y-2.5">
+                                                            {digitalForm.provider === 'THE_FACTORY_HKA' ? (
+                                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                                                    <input
+                                                                        type="text"
+                                                                        placeholder={digitalForm.hasCredentials ? 'Usuario guardado (opcional)' : 'Usuario API TFHKA'}
+                                                                        value={digitalForm.usuario}
+                                                                        onChange={(e) => setDigitalForm(prev => ({ ...prev, usuario: e.target.value }))}
+                                                                        className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-xs font-semibold outline-none focus:border-indigo-400"
+                                                                    />
+                                                                    <div className="relative">
+                                                                        <input
+                                                                            type={showDigitalPass ? 'text' : 'password'}
+                                                                            placeholder={digitalForm.hasCredentials ? 'Clave guardada (opcional)' : 'Contraseña API TFHKA'}
+                                                                            value={digitalForm.password}
+                                                                            onChange={(e) => setDigitalForm(prev => ({ ...prev, password: e.target.value }))}
+                                                                            className="w-full bg-white border border-slate-200 rounded-xl p-2.5 pr-9 text-xs font-semibold outline-none focus:border-indigo-400"
+                                                                        />
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setShowDigitalPass(p => !p)}
+                                                                            className="absolute right-2.5 top-2.5 text-[10px] text-slate-400 hover:text-slate-600"
+                                                                        >
+                                                                            {showDigitalPass ? 'Ocultar' : 'Ver'}
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+                                                            ) : (
+                                                                <input
+                                                                    type={showDigitalPass ? 'text' : 'password'}
+                                                                    placeholder={digitalForm.hasCredentials ? 'API Key guardada (opcional)' : 'API Key / Token Bearer'}
+                                                                    value={digitalForm.apiKey}
+                                                                    onChange={(e) => setDigitalForm(prev => ({ ...prev, apiKey: e.target.value }))}
+                                                                    className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-xs font-semibold outline-none focus:border-indigo-400"
+                                                                />
+                                                            )}
+
+                                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                                                <input
+                                                                    type="text"
+                                                                    placeholder="URL base (opcional)"
+                                                                    value={digitalForm.apiUrl}
+                                                                    onChange={(e) => setDigitalForm(prev => ({ ...prev, apiUrl: e.target.value }))}
+                                                                    className="sm:col-span-2 w-full bg-white border border-slate-200 rounded-xl p-2.5 text-xs outline-none focus:border-indigo-400"
+                                                                />
+                                                                <input
+                                                                    type="text"
+                                                                    placeholder="Serie (Ej: A)"
+                                                                    value={digitalForm.serie}
+                                                                    onChange={(e) => setDigitalForm(prev => ({ ...prev, serie: e.target.value.toUpperCase() }))}
+                                                                    className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-xs font-mono font-bold uppercase outline-none focus:border-indigo-400"
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleTestDigitalConnection}
+                                                            disabled={isTestingDigital}
+                                                            className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black uppercase tracking-wider transition-all disabled:opacity-60"
+                                                        >
+                                                            {isTestingDigital ? 'Probando...' : 'Probar Conexión'}
+                                                        </button>
+                                                        <span className="text-[10px] font-bold text-slate-600">
+                                                            Folios: <strong className="text-indigo-700">{digitalForm.foliosRemaining ?? 0}</strong>
+                                                        </span>
+                                                    </div>
+
+                                                    {digitalTestStatus && (
+                                                        <div className={`text-[10px] font-bold p-2.5 rounded-xl border ${digitalTestStatus.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
+                                                            {digitalTestStatus.ok ? '✅ ' : '❌ '}
+                                                            {digitalTestStatus.message}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
                                                 <p className="text-[9px] text-slate-400 mt-2 italic">* Define cómo se comporta el check de factura en el POS.</p>
                                             </div>
                                             <div>

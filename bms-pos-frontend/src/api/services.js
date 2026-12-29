@@ -111,6 +111,11 @@ export const DeliveryService = {
 };
 
 export const SystemService = {
+	// 🌐 Imprenta Digital (Multi-tenant)
+    getDigitalConfig: () => apiClient.get('/system/digital/config'),
+    updateDigitalConfig: (data) => apiClient.put('/system/digital/config', data),
+    testDigitalConnection: (data = {}) => apiClient.post('/system/digital/test-connection', data),
+	
     getSequences: () => apiClient.get('/system/sequences'),
     updateSequence: (data) => apiClient.put('/system/sequences', data),
     
