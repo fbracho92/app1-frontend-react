@@ -720,31 +720,31 @@ export const SequenceManagerModal = ({ isOpen, onClose, setReceiptPreview }) => 
                                                         </span>
                                                     </div>
 
-                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                                        <div>
-                                                            <label className="block text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Proveedor</label>
-                                                            <select
-                                                                value={digitalForm.provider}
-                                                                onChange={(e) => setDigitalForm(prev => ({ ...prev, provider: e.target.value }))}
-                                                                className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-700 outline-none focus:border-indigo-400"
-                                                            >
-                                                                <option value="SANDBOX">Sandbox / Pruebas (BMS)</option>
-                                                                <option value="THE_FACTORY_HKA">The Factory HKA (Nativo)</option>
-                                                                <option value="CUSTOM_REST">Otra Imprenta (API REST)</option>
-                                                            </select>
-                                                        </div>
-                                                        <div>
-                                                            <label className="block text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Ambiente</label>
-                                                            <select
-                                                                value={digitalForm.env}
-                                                                onChange={(e) => setDigitalForm(prev => ({ ...prev, env: e.target.value }))}
-                                                                className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-xs font-bold text-slate-700 outline-none focus:border-indigo-400"
-                                                            >
-                                                                <option value="TEST">Pruebas / Demo</option>
-                                                                <option value="PROD">Producción Fiscal</option>
-                                                            </select>
-                                                        </div>
-                                                    </div>
+                                                    <div className="grid grid-cols-1 gap-3">
+    <div>
+        <label className="block text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Proveedor</label>
+        <select
+            value={digitalForm.provider}
+            onChange={(e) => setDigitalForm(prev => ({ ...prev, provider: e.target.value }))}
+            className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-700 outline-none focus:border-indigo-400"
+        >
+            <option value="SANDBOX">Sandbox / Pruebas (BMS)</option>
+            <option value="THE_FACTORY_HKA">The Factory HKA (Nativo)</option>
+            <option value="CUSTOM_REST">Otra Imprenta (API REST)</option>
+        </select>
+    </div>
+    <div>
+        <label className="block text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Ambiente</label>
+        <select
+            value={digitalForm.env}
+            onChange={(e) => setDigitalForm(prev => ({ ...prev, env: e.target.value }))}
+            className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-700 outline-none focus:border-indigo-400"
+        >
+            <option value="TEST">Pruebas / Demo</option>
+            <option value="PROD">Producción Fiscal</option>
+        </select>
+    </div>
+</div>
 
                                                     {digitalForm.provider !== 'SANDBOX' && (
                                                         <div className="space-y-2.5">

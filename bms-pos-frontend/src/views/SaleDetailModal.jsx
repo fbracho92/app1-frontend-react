@@ -51,6 +51,10 @@ export const SaleDetailModal = ({
 
     // 2. Función Inteligente de Impresión (Da 3 segundos al PDF para leer la Serie)
     const handleSmartPrint = () => {
+		if (selectedSaleDetail.digital_pdf_url) {
+            window.open(selectedSaleDetail.digital_pdf_url, '_blank', 'noopener,noreferrer');
+            return;
+        }
         // Inyectamos la serie correcta
         localStorage.setItem('bms_print_serie', realSerie);
         
