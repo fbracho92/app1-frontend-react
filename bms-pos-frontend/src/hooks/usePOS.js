@@ -774,10 +774,15 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
                 total_usd: parse(d.total_usd), 
                 total_ves: parse(d.total_ves), 
                 status: sale.status || d.status || 'PAGADO',
+				
                 full_name: sale.full_name || d.full_name || 'Cliente Casual', 
                 id_number: sale.id_number || d.id_number || '',
                 institution: sale.institution || d.institution || '',
                 phone: sale.phone || d.phone || '',
+                email: d.email || sale.email || '',
+                digital_pdf_url: d.digital_pdf_url || sale.digital_pdf_url || null,
+                digital_uuid: d.digital_uuid || sale.digital_uuid || null,
+				
                 register_serie: d.register_serie || sale.register_serie || sale.serie || null,
                 bcv_rate_snapshot: parse(d.bcv_rate_snapshot), 
                 invoice_type: sale.invoice_type || d.invoice_type || 'TICKET',
@@ -840,8 +845,9 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
         
         // Evaluamos en qu\u00E9 modo de facturaci\u00F3n se registr\u00F3 la venta original
         const isFiscalPrinter = sale.invoice_type === 'FISCAL' && activeInvoiceMode === 'FISCAL_PRINTER';
-        const isFormaLibre = sale.invoice_type === 'FORMA_LIBRE' || (sale.invoice_type !== 'FISCAL' && sale.invoice_type !== 'TICKET' && activeInvoiceMode === 'FORMA_LIBRE');
-        const isInternalDoc = !isFiscalPrinter && !isFormaLibre;
+        const isDigitalDoc = ['ELECTRONIC', 'ELECTRONIC_BILLING'].includes(sale.invoice_type);
+        const isFormaLibre = !isDigitalDoc && (sale.invoice_type === 'FORMA_LIBRE' || (sale.invoice_type !== 'FISCAL' && sale.invoice_type !== 'TICKET' && activeInvoiceMode === 'FORMA_LIBRE'));
+        const isInternalDoc = !isFiscalPrinter && !isFormaLibre && !isDigitalDoc;
 
         // BLINDAJE 1 (SENIAT): BLOQUEO DE CONSUMIDOR FINAL PARA NOTAS DE CR\u00C9DITO
         /* ?? BLOQUE COMENTADO PARA PERMITIR ANULAR A CLIENTE GENÉRICO TEMPORALMENTE 
@@ -899,6 +905,11 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
                         <div class="bg-red-50/50 border border-red-100 p-3 rounded-xl flex gap-3 mb-5 shadow-sm">
                             <span class="text-red-500 text-lg">&#9888;&#65039;</span>
                             <p class="text-[11px] text-red-700 font-bold leading-tight mt-0.5">Acci&oacute;n irreversible. Emitir&aacute; una <b>Nota de Cr&eacute;dito</b> en la m&aacute;quina fiscal de inmediato.</p>
+                        </div>
+                    ` : isDigitalDoc ? `
+                        <div class="bg-indigo-50/60 border border-indigo-200 p-3.5 rounded-xl flex gap-3 mb-5 shadow-sm">
+                            <span class="text-indigo-600 text-lg">&#127760;</span>
+                            <p class="text-[11px] text-indigo-800 font-bold leading-tight mt-0.5">Se emitir&aacute; una <b>Nota de Cr&eacute;dito Digital</b> directamente en la imprenta autorizada. El n&uacute;mero y control ser&aacute;n asignados por la API.</p>
                         </div>
                     ` : isFormaLibre ? `
                         <div class="bg-blue-50/50 border border-blue-100 p-4 rounded-xl mb-5 shadow-sm">
@@ -1028,8 +1039,11 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
                         return; 
                     }
                 } 
+                else if (isDigitalDoc) {
+                    Swal.fire({ title: 'Emitiendo N/C en Imprenta Digital...', didOpen: () => Swal.showLoading(), customClass: { popup: 'rounded-[2rem]' }, allowOutsideClick: false });
+                }
                 else if (isFormaLibre) {
-                    Swal.fire({ title: 'Generando N/C Electr\u00F3nica...', didOpen: () => Swal.showLoading(), customClass: { popup: 'rounded-[2rem]' }, allowOutsideClick: false });
+                    Swal.fire({ title: 'Generando N/C Forma Libre...', didOpen: () => Swal.showLoading(), customClass: { popup: 'rounded-[2rem]' }, allowOutsideClick: false });
                     creditNoteData = { credit_note_control: controlNumber };
                 }
 

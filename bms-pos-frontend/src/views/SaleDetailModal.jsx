@@ -584,6 +584,11 @@ export const SaleDetailModal = ({
                             <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-0.5">Datos del Cliente</p>
                             <p className="text-sm font-bold text-slate-800 truncate leading-tight">{selectedSaleDetail.full_name || 'Consumidor Final'}</p>
                             <p className="text-[10px] font-mono text-slate-500 mt-0.5">RIF/CI: {selectedSaleDetail.id_number || 'No registrado'}</p>
+                            {selectedSaleDetail.email && (
+                                <p className="text-[10px] font-medium text-indigo-600 truncate mt-0.5">
+                                    ✉️ {selectedSaleDetail.email}
+                                </p>
+                            )}
                         </div>
                     </div>
 

@@ -439,6 +439,16 @@ const createSale = async (data, empresaId) => {
                     empresaId
                 ]
             );
+
+            // Descontar folio solo si es imprenta real (no Sandbox)
+            if (digitalConfig.provider !== 'SANDBOX') {
+                await client.query(
+                    `UPDATE empresas
+                     SET digital_folios_remaining = GREATEST(0, COALESCE(digital_folios_remaining, 0) - 1)
+                     WHERE id = $1`,
+                    [empresaId]
+                );
+            }
         }
 
         await client.query('COMMIT');
@@ -470,7 +480,7 @@ const getSaleById = async (id, empresaId) => {
         const saleResult = await client.query(`
             SELECT s.*, 
                 GREATEST(0, s.total_usd - s.amount_paid_usd - COALESCE(s.iva_retention_usd, 0)) as remaining_balance_usd,
-                c.full_name, c.id_number, c.phone, c.institution,
+                c.full_name, c.id_number, c.phone, c.institution, c.email,
                 COALESCE(c.is_retention_agent, FALSE) as is_retention_agent,
                 COALESCE(c.default_retention_pct, 75) as default_retention_pct,
                 cr.serie as register_serie
@@ -624,7 +634,9 @@ const voidSale = async (saleId, payloadData, empresaId) => {
 
         // 🚨 OBTENEMOS DATOS DEL CLIENTE JUNTO CON LA VENTA (AGREGADO: OF s para evitar error FOR UPDATE)
         const saleCheck = await client.query(`
-         SELECT s.status, s.invoice_type, s.register_id, COALESCE(s.iva_retention_usd, 0) as iva_retention_usd, c.id_number 
+         SELECT s.status, s.invoice_type, s.register_id,
+                s.fiscal_invoice_number, s.fiscal_control_number,
+                COALESCE(s.iva_retention_usd, 0) as iva_retention_usd, c.id_number 
          FROM sales s 
          LEFT JOIN customers c ON s.customer_id = c.id 
          WHERE s.id = $1 AND s.empresa_id = $2 FOR UPDATE OF s
@@ -715,6 +727,27 @@ const voidSale = async (saleId, payloadData, empresaId) => {
             finalNcControl = creditNoteControl ? creditNoteControl : `${prefix}${paddedNum}`; 
         }
         
+        if (invoiceType === 'ELECTRONIC' || invoiceType === 'ELECTRONIC_BILLING') {
+            const digitalConfig = await getTenantDigitalConfig(client, empresaId);
+            const adapter = getAdapter(digitalConfig.provider);
+
+            const voidRes = await adapter.voidDocument(
+                digitalConfig,
+                {
+                    invoiceNumber: saleCheck.rows[0].fiscal_invoice_number,
+                    controlNumber: saleCheck.rows[0].fiscal_control_number
+                },
+                reason
+            );
+
+            if (!voidRes?.ok) {
+                throw new Error('La imprenta digital rechazó la anulación (Nota de Crédito).');
+            }
+
+            finalNcNumber = voidRes.rawResponse?.resultado?.numeroDocumento || finalNcNumber || `NC-${saleCheck.rows[0].fiscal_invoice_number}`;
+            finalNcControl = voidRes.rawResponse?.resultado?.numeroControl || finalNcControl || saleCheck.rows[0].fiscal_control_number;
+        }
+
         await client.query(`
             UPDATE sales 
             SET status = 'ANULADO', 
