@@ -873,7 +873,7 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
             : (detectedMethods[0] || 'Efectivo Bs');
 
         const refundOptionsHtml = [
-            ...(isMixedPayment ? [`<option value="ORIGINAL_MIXTO" selected>Mismos métodos originales (${detectedMethods.join(' + ')})</option>`] : []),
+            ...(isMixedPayment ? [`<option value="ORIGINAL_MIXTO" selected>Mismos m&eacute;todos originales (${detectedMethods.join(' + ')})</option>`] : []),
             ...paymentMethods.map(m =>
                 `<option value="${m.name}" ${!isMixedPayment && m.name === defaultRefundMethod ? 'selected' : ''}>${m.name} (${m.currency})</option>`
             )
