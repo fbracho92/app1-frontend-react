@@ -895,7 +895,7 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
                                 ${isInternalDoc ? 'Anular Documento' : 'Emitir Nota de Cr&eacute;dito'}
                             </h3>
                             <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                                Reversi&oacute;n de Orden #${sale.id || sale.sale_id}
+                                Reversi&oacute;n de ${sale.fiscal_invoice_number ? `Factura ${sale.fiscal_invoice_number}` : `Orden #${sale.control_number || sale.correlativo_interno || sale.id || sale.sale_id}`}
                             </span>
                         </div>
                     </div>
