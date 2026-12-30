@@ -1,17 +1,29 @@
 const pool = require('../config/db');
 const { getRate } = require('../utils/bcvState');
+const { getTenantDigitalConfig } = require('../utils/digitalInvoicingConfig');
+const { getAdapter } = require('./digitalInvoicing');
 
 // Helper interno para clientes
 // 🚨 SAAS: Recibimos empresaId
 async function findOrCreateCustomer(client, customerData, empresaId) {
-    const { full_name, id_number, phone, institution } = customerData;
-    // 🚨 SAAS: Filtramos por empresa_id
+    const { full_name, id_number, phone, institution, email } = customerData;
+    const cleanEmail = email ? String(email).trim().toLowerCase() : null;
     let result = await client.query("SELECT id FROM customers WHERE id_number = $1 AND empresa_id = $2 AND status = 'ACTIVO'", [id_number, empresaId]);
-    if (result.rows.length > 0) return result.rows[0].id;
-    
-    // 🚨 SAAS: Inyectamos empresa_id en el INSERT y en el ON CONFLICT
-    const insertQuery = 'INSERT INTO customers (full_name, id_number, phone, institution, status, empresa_id) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (empresa_id, id_number) DO UPDATE SET full_name = $1, phone = $3, institution = $4, status = $5 RETURNING id';
-    const insertValues = [full_name, id_number, phone || null, institution || null, 'ACTIVO', empresaId];
+    if (result.rows.length > 0) {
+        if (cleanEmail) {
+            await client.query('UPDATE customers SET email = $1 WHERE id = $2 AND empresa_id = $3', [cleanEmail, result.rows[0].id, empresaId]);
+        }
+        return result.rows[0].id;
+    }
+
+    const insertQuery = `
+        INSERT INTO customers (full_name, id_number, phone, institution, email, status, empresa_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ON CONFLICT (empresa_id, id_number)
+        DO UPDATE SET full_name = $1, phone = $3, institution = $4, email = COALESCE($5, customers.email), status = $6
+        RETURNING id
+    `;
+    const insertValues = [full_name, id_number, phone || null, institution || null, cleanEmail, 'ACTIVO', empresaId];
     result = await client.query(insertQuery, insertValues);
     return result.rows[0].id;
 }
@@ -248,8 +260,11 @@ const createSale = async (data, empresaId) => {
 
         // 2. Determinar el Tipo de Secuencia a Usar
         let seqDocType = 'TICKET';
-        if (invoice_type === 'FORMA_LIBRE' || invoice_type === 'FISCAL') seqDocType = 'FACTURA';
-        else if (invoice_type === 'NOTA_ENTREGA') seqDocType = 'NOTA_ENTREGA';
+        if (invoice_type === 'FORMA_LIBRE' || invoice_type === 'FISCAL' || invoice_type === 'ELECTRONIC' || invoice_type === 'ELECTRONIC_BILLING') {
+            seqDocType = 'FACTURA';
+        } else if (invoice_type === 'NOTA_ENTREGA') {
+            seqDocType = 'NOTA_ENTREGA';
+        }
 
         // 3. Generar el Correlativo SI NO VIENE de un spooler fiscal (impresora física)
         if (!finalInvoiceNumber) {
@@ -343,6 +358,87 @@ const createSale = async (data, empresaId) => {
 
         if (movementValues.length > 0) {
             await client.query(`INSERT INTO inventory_movements (product_id, type, quantity, reason, document_ref, new_stock, empresa_id) VALUES ${movementValues.join(',')}`, movementParams);
+        }
+		
+		// ====================================================================================
+        // 🌐 EMISIÓN DIGITAL (Solo si el inquilino usa ELECTRONIC y la venta es fiscal)
+        // ====================================================================================
+        let digitalUuid = null;
+        let digitalPdfUrl = null;
+        let digitalProviderUsed = null;
+
+        const isDigitalSale = configFiscal.invoiceMode === 'ELECTRONIC' &&
+            (invoice_type === 'ELECTRONIC' || invoice_type === 'ELECTRONIC_BILLING' || invoice_type === 'FORMA_LIBRE' || invoice_type === 'FISCAL');
+
+        if (isDigitalSale) {
+            const digitalConfig = await getTenantDigitalConfig(client, empresaId);
+            const adapter = getAdapter(digitalConfig.provider);
+
+            // Buscar datos completos del comprador (incluyendo el nuevo campo email)
+            let buyer = customer_data || {};
+            if (finalCustomerId) {
+                const cRes = await client.query(
+                    'SELECT full_name, id_number, institution, email FROM customers WHERE id = $1 AND empresa_id = $2 LIMIT 1',
+                    [finalCustomerId, empresaId]
+                );
+                if (cRes.rows.length > 0) buyer = { ...buyer, ...cRes.rows[0] };
+            }
+
+            const rawId = String(buyer.id_number || 'V00000000').trim().toUpperCase();
+            const emission = await adapter.emitDocument(digitalConfig, {
+                internalNumber: internalControlNumber || saleId,
+                date: new Date().toISOString().split('T')[0],
+                customerIdType: ['V', 'E', 'J', 'G', 'P'].includes(rawId.charAt(0)) ? rawId.charAt(0) : 'V',
+                customerIdNumber: rawId.replace(/[^0-9]/g, ''),
+                customerName: buyer.full_name || 'Consumidor Final',
+                customerAddress: buyer.institution || 'Venezuela',
+                customerEmail: buyer.email || '',
+                baseVes: parseFloat((finalTaxableUsd * rateToUse).toFixed(2)),
+                exemptVes: parseFloat((finalExemptUsd * rateToUse).toFixed(2)),
+                ivaVes: parseFloat((ivaUsd * rateToUse).toFixed(2)),
+                totalVes: parseFloat(totalVes.toFixed(2)),
+                items: processedItems.map((it) => {
+                    const qty = parseFloat(it.quantity) || 1;
+                    const priceVes = parseFloat((parseFloat(it.price_usd || 0) * rateToUse).toFixed(2));
+                    return {
+                        name: it.name || 'Producto',
+                        qty,
+                        priceVes,
+                        taxCode: it.is_taxable ? (IVA_RATE === 0.08 ? 'R' : (IVA_RATE === 0 ? 'E' : 'G')) : 'E',
+                        taxRate: it.is_taxable ? IVA_RATE * 100 : 0,
+                        totalVes: parseFloat((priceVes * qty).toFixed(2))
+                    };
+                })
+            });
+
+            if (!emission?.ok) {
+                throw new Error('La imprenta digital rechazó la emisión del documento.');
+            }
+
+            finalInvoiceNumber = emission.invoiceNumber || finalInvoiceNumber;
+            finalFiscalControl = emission.controlNumber || finalFiscalControl;
+            digitalUuid = emission.uuid || null;
+            digitalPdfUrl = emission.pdfUrl || null;
+            digitalProviderUsed = digitalConfig.provider;
+
+            await client.query(
+                `UPDATE sales
+                 SET fiscal_invoice_number = $1,
+                     fiscal_control_number = $2,
+                     digital_uuid = $3,
+                     digital_pdf_url = $4,
+                     digital_provider_used = $5
+                 WHERE id = $6 AND empresa_id = $7`,
+                [
+                    finalInvoiceNumber,
+                    finalFiscalControl,
+                    digitalUuid,
+                    digitalPdfUrl,
+                    digitalProviderUsed,
+                    saleId,
+                    empresaId
+                ]
+            );
         }
 
         await client.query('COMMIT');

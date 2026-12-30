@@ -207,6 +207,17 @@ const CustomerModal = ({
                             className={inputUXClasses}
                         />
                     </div>
+					
+					{/* CORREO ELECTRÓNICO (Requerido para Facturación Digital / Imprenta Autorizada) */}
+                    <Input
+                        label={'Correo Electr\u00F3nico (Facturaci\u00F3n Digital)'}
+                        type="email"
+                        name="email"
+                        placeholder="cliente@correo.com"
+                        onChange={handleChange}
+                        value={customerData.email || ''}
+                        className={inputUXClasses}
+                    />
 
                     {/* SECCION DELIVERY */}
                     {isDelivery && (

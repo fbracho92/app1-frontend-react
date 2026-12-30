@@ -26,7 +26,7 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
     const [paymentReferences, setPaymentReferences] = useState({});
     const [currentReference, setCurrentReference] = useState('');
     const [dueDays, setDueDays] = useState(15);
-    const [customerData, setCustomerData] = useState({ full_name: '', id_number: '', phone: '', institution: '' });
+    const [customerData, setCustomerData] = useState({ full_name: '', id_number: '', phone: '', institution: '', email: '' });
 
     // --- NUEVAS ADAPTACIONES (INTEGRADAS) ---
     const [globalDiscount, setGlobalDiscount] = useState({ type: 'NONE', value: 0 });
@@ -299,7 +299,13 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
     };
 
     const selectCustomer = (customer) => {
-        setCustomerData({ full_name: customer.full_name, id_number: customer.id_number, phone: customer.phone || '', institution: customer.institution || '' });
+        setCustomerData({
+            full_name: customer.full_name,
+            id_number: customer.id_number,
+            phone: customer.phone || '',
+            institution: customer.institution || '',
+            email: customer.email || ''
+        });
         setSelectedCustomerId(customer.id);
         setCustomerSearchResults([]);
     };
@@ -307,7 +313,7 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
     const debouncedSearch = useCallback(debounce((query) => searchCustomers(query), 300), []);
 
     const handleClear = () => {
-        setCustomerData({ full_name: '', id_number: '', phone: '', institution: '' });
+        setCustomerData({ full_name: '', id_number: '', phone: '', institution: '', email: '' });
         setSelectedCustomerId(null);
         setCustomerSearchResults([]);
     };
@@ -367,25 +373,28 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
         let payloadCustomerData = { ...customerData };
         const isFiscalPrinterMode = activeInvoiceMode === 'FISCAL_PRINTER';
         const isFormaLibreMode = activeInvoiceMode === 'FORMA_LIBRE';
+        const isElectronicMode = ['ELECTRONIC', 'ELECTRONIC_BILLING'].includes(activeInvoiceMode);
+        const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(payloadCustomerData.email || '').trim());
 
         // =========================================================================
         // BLINDAJE UX 200% - LÓGICA DE CLIENTES Y FACTURACIÓN (CUMPLIMIENTO SENIAT)
         // =========================================================================
         
-        if (!payloadCustomerData.full_name || !payloadCustomerData.id_number) {
+        if (!payloadCustomerData.full_name || !payloadCustomerData.id_number || (isFiscalInvoice && isElectronicMode && !hasValidEmail)) {
             
-            // CASO A: FORMA LIBRE (SENIAT EXIGE DATOS OBLIGATORIOS)
-            if (isFiscalInvoice && isFormaLibreMode && !isCreditSale && !isDonationSale && !isDelivery) {
+            // CASO A: FORMA LIBRE O FACTURACIÓN ELECTRÓNICA (SENIAT EXIGE DATOS OBLIGATORIOS)
+            if (isFiscalInvoice && (isFormaLibreMode || isElectronicMode) && !isCreditSale && !isDonationSale && !isDelivery) {
                 return Swal.fire({
                     icon: 'info',
                     title: 'Datos Requeridos (SENIAT)',
-                    html: '<p class="text-sm text-slate-600 mt-2">Por normativas, la <b>Forma Libre</b> exige obligatoriamente registrar la C&eacute;dula/RIF y Nombre del cliente para generar el correlativo.</p>',
+                    html: isElectronicMode
+                        ? '<p class="text-sm text-slate-600 mt-2">Por normativas, la <b>Facturaci&oacute;n Electr&oacute;nica / Digital</b> exige registrar <b>Nombre, C&eacute;dula/RIF y Correo Electr&oacute;nico v&aacute;lido</b> del cliente.</p>'
+                        : '<p class="text-sm text-slate-600 mt-2">Por normativas, la <b>Forma Libre</b> exige obligatoriamente registrar la C&eacute;dula/RIF y Nombre del cliente para generar el correlativo.</p>',
                     confirmButtonText: 'Ingresar Datos',
                     customClass: { popup: 'rounded-2xl', confirmButton: 'bg-blue-600 text-white px-5 py-2.5 rounded-xl font-bold shadow-md hover:bg-blue-700 transition-all' },
                     buttonsStyling: false
                 }).then(() => {
                     setIsPaymentModalOpen(false);
-                    // ??? TRANSICIÓN LIMPIA CERTIFICADA
                     setTimeout(() => setIsCustomerModalOpen(true), 150);
                 });
             }
@@ -617,7 +626,7 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
 
             // Reset de estados
             setCart([]); setIsCustomerModalOpen(false); setIsPaymentModalOpen(false);
-            setCustomerData({ full_name: '', id_number: '', phone: '', institution: '' });
+            setCustomerData({ full_name: '', id_number: '', phone: '', institution: '', email: '' });
             setIsFiscalInvoice(false); setGlobalDiscount({ type: 'NONE', value: 0 }); 
             setIsDelivery(false); setDeliveryInfo({ driver_id: '', driver_name: '', address: '', status: 'PENDIENTE' });
             setPendingChangeNote(''); // ?? LIMPIEZA DE VUELTO
@@ -737,7 +746,17 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
         }
     };
 
-    const handleConfirm = () => (parseFloat(paymentShares['Credito']) > 0 || parseFloat(paymentShares['Donacion']) > 0 || isDelivery) ? processSale(true) : (setIsCustomerModalOpen(false), setIsPaymentModalOpen(true));
+    const handleConfirm = () => {
+        const isCreditOrSpecial = parseFloat(paymentShares['Credito']) > 0 || parseFloat(paymentShares['Donacion']) > 0 || isDelivery;
+        if (isCreditOrSpecial) {
+            processSale(true);
+        } else if (isFiscalInvoice && ['FORMA_LIBRE', 'ELECTRONIC', 'ELECTRONIC_BILLING'].includes(activeInvoiceMode)) {
+            processSale(false);
+        } else {
+            setIsCustomerModalOpen(false);
+            setIsPaymentModalOpen(true);
+        }
+    };
 
     const showSaleDetail = async (sale) => {
         const saleId = sale.id || sale["Nro Factura"] || sale.sale_id;
@@ -1099,7 +1118,7 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
                 handleApplyDiscount('NONE', 0); 
                 setIsDelivery(false);
                 setDeliveryInfo({ driver_id: '', driver_name: '', address: '', status: 'PENDIENTE' });
-                setCustomerData({ full_name: '', id_number: '', phone: '', institution: '' });
+                setCustomerData({ full_name: '', id_number: '', phone: '', institution: '', email: '' });
                 setSelectedCustomerId(null);
                 
                 // ?? 3. MAGIA UX: Refrescamos la lista de órdenes en SEGUNDO PLANO (Sin el 'await')
@@ -1192,7 +1211,12 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
             .catch(err => console.error("Error eliminando orden:", err));
     };
 
-    const isFormReadyToSubmit = customerData.full_name.trim() && customerData.id_number.trim();
+    const isElectronicMode = ['ELECTRONIC', 'ELECTRONIC_BILLING'].includes(activeInvoiceMode);
+const hasValidCustomerEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(customerData.email || '').trim());
+const isFormReadyToSubmit =
+    Boolean(customerData.full_name.trim()) &&
+    Boolean(customerData.id_number.trim()) &&
+    (!isFiscalInvoice || !isElectronicMode || hasValidCustomerEmail);
 
     return {
         cart, setCart, addToCart, removeFromCart, isFiscalInvoice, setIsFiscalInvoice, receiptPreview, setReceiptPreview,
