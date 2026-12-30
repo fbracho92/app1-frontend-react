@@ -862,22 +862,22 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
         }
         */
 
-        // AUTODETECCI\u00D3N DEL M\u00C9TODO DE PAGO ORIGINAL
-        let detectedMethod = '';
-        if (sale.payment_method) {
-            const saleMethodsUp = sale.payment_method.toUpperCase();
-            for (let pm of paymentMethods) {
-                if (saleMethodsUp.includes(pm.name.toUpperCase())) {
-                    detectedMethod = pm.name;
-                    break; 
-                }
-            }
-        }
-        if (!detectedMethod) detectedMethod = 'Efectivo Bs'; // Fallback por seguridad
+        // AUTODETECCIÓN DE TODOS LOS MÉTODOS DE PAGO ORIGINALES (SOPORTE PAGOS MIXTOS)
+        const saleMethodsUp = String(sale.payment_method || '').toUpperCase();
+        const detectedMethods = paymentMethods
+            .filter(pm => saleMethodsUp.includes(pm.name.toUpperCase()))
+            .map(pm => pm.name);
+        const isMixedPayment = detectedMethods.length > 1;
+        const defaultRefundMethod = isMixedPayment
+            ? 'ORIGINAL_MIXTO'
+            : (detectedMethods[0] || 'Efectivo Bs');
 
-        const refundOptionsHtml = paymentMethods.map(m => 
-            `<option value="${m.name}" ${m.name === detectedMethod ? 'selected' : ''}>${m.name} (${m.currency})</option>`
-        ).join('');
+        const refundOptionsHtml = [
+            ...(isMixedPayment ? [`<option value="ORIGINAL_MIXTO" selected>Mismos métodos originales (${detectedMethods.join(' + ')})</option>`] : []),
+            ...paymentMethods.map(m =>
+                `<option value="${m.name}" ${!isMixedPayment && m.name === defaultRefundMethod ? 'selected' : ''}>${m.name} (${m.currency})</option>`
+            )
+        ].join('');
         
         // BLINDAJE 2: MODAL UX PREMIUM 100% NATIVO Y RESPONSIVO
         const { value: formValues } = await Swal.fire({
@@ -934,6 +934,11 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
                     <div class="bg-white p-4 rounded-2xl border-2 border-slate-100 shadow-sm relative overflow-hidden group">
                         <div class="absolute inset-0 bg-slate-50/50 opacity-0 group-hover:opacity-100 transition-opacity"></div>
                         <div class="relative z-10">
+                            ${isMixedPayment ? `
+                                <div class="mb-3 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[10px] text-amber-800 font-bold leading-snug">
+                                    &#9888;&#65039; Pago mixto detectado: <span class="font-mono">${detectedMethods.join(' + ')}</span>. Por defecto se reversar&aacute; por las mismas v&iacute;as originales.
+                                </div>
+                            ` : ''}
                             <label class="block text-[10px] font-black text-slate-500 mb-2 uppercase tracking-widest flex items-center gap-1.5">
                                 <svg class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
                                 Reintegrar dinero v&iacute;a
@@ -977,7 +982,10 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
                     return false;
                 }
 
-                const finalReason = `${reasonInput} [REINTEGRO: ${refundMethod}]`;
+                const refundLabel = refundMethod === 'ORIGINAL_MIXTO'
+                    ? `MIXTO ORIGINAL (${detectedMethods.join(' + ')})`
+                    : refundMethod;
+                const finalReason = `${reasonInput} [REINTEGRO: ${refundLabel}]`;
 
                 let controlNumber = null;
                 if (isFormaLibre) {
