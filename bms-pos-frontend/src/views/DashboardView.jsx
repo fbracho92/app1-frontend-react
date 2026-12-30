@@ -204,6 +204,7 @@ export const DashboardView = ({
                         <tbody className="divide-y divide-slate-100/50 relative z-0">
                             {recentSales.map((sale) => {
                                 const isFiscal = sale.invoice_type === 'FISCAL' || sale.invoice_type === 'FORMA_LIBRE';
+                                const isDigital = sale.invoice_type === 'ELECTRONIC' || sale.invoice_type === 'ELECTRONIC_BILLING';
                                 const isDonationVisual = sale.status === 'DONADO' || 
                                     (sale.payment_method && sale.payment_method.toUpperCase().includes('DONACI'));
 
@@ -220,9 +221,13 @@ export const DashboardView = ({
                                                     #{sale.correlativo_interno || sale.control_number || sale.id}
                                                 </span>
                                                 <span className={`text-[8px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-[4px] border backdrop-blur-sm transition-all ${
-                                                    isFiscal ? 'bg-indigo-50/80 text-indigo-600 border-indigo-200/50' : 'bg-slate-100 text-slate-400 border-slate-200/50'
+                                                    isDigital
+                                                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                                        : isFiscal
+                                                            ? 'bg-blue-50/80 text-blue-600 border-blue-200/50'
+                                                            : 'bg-slate-100 text-slate-400 border-slate-200/50'
                                                 }`}>
-                                                    {isFiscal ? '🧾 FISCAL' : 'TICKET'}
+                                                    {isDigital ? '🌐 DIGITAL' : isFiscal ? '🧾 FISCAL' : 'TICKET'}
                                                 </span>
                                             </div>
                                         </td>

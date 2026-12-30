@@ -100,7 +100,7 @@ const CustomersView = ({
                     <Button 
                         onClick={() => {
                             // Inicializamos con type: 'CLIENTE' por defecto para el selector
-                            setCustomerForm({ id: null, full_name: '', id_number: '', phone: '', institution: '', status: 'ACTIVO', type: 'CLIENTE' });
+                            setCustomerForm({ id: null, full_name: '', id_number: '', phone: '', email: '', institution: '', status: 'ACTIVO', type: 'CLIENTE' });
                             setIsCustomerFormOpen(true);
                         }} 
                         className="!bg-slate-800 !text-white hover:!bg-slate-900 h-10 md:h-12 px-4 md:px-6 flex items-center justify-center rounded-xl font-black !shadow-sm hover:!shadow-md transform hover:-translate-y-0.5 transition-all active:scale-95 gap-2 border-0"
@@ -219,8 +219,15 @@ const CustomersView = ({
                                                 {customer?.id_number || 'N/A'}
                                             </span>
                                         </div>
-                                        <div className="col-span-2 text-[10px] font-bold text-slate-400 truncate">
-                                            {customer?.phone || 'No registrado'}
+                                        <div className="col-span-2 flex flex-col min-w-0">
+                                            <span className="text-[10px] font-bold text-slate-400 truncate">
+                                                {customer?.phone || 'No registrado'}
+                                            </span>
+                                            {customer?.email && (
+                                                <span className="text-[9px] font-medium text-indigo-600 truncate" title={customer.email}>
+                                                    ✉️ {customer.email}
+                                                </span>
+                                            )}
                                         </div>
                                         <div className="col-span-1 text-center">
                                             <span className={`px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-wider border shadow-sm ${
@@ -278,7 +285,12 @@ const CustomersView = ({
                                         
                                         {/* Barra Inferior Móvil */}
                                         <div className="flex justify-between items-center pt-2.5 border-t border-slate-100/60">
-                                            <p className="text-[10px] font-bold text-slate-400 truncate">{customer?.phone || 'Sin teléfono'}</p>
+                                            <div className="flex flex-col min-w-0 pr-2">
+                                                <p className="text-[10px] font-bold text-slate-400 truncate">{customer?.phone || 'Sin teléfono'}</p>
+                                                {customer?.email && (
+                                                    <p className="text-[9px] font-medium text-indigo-600 truncate">✉️ {customer.email}</p>
+                                                )}
+                                            </div>
                                             <div className="flex gap-1.5">
                                                 <button onClick={(e) => { e.stopPropagation(); addInitialBalance(customer); }} className="h-7 px-2 rounded-md bg-emerald-50 text-emerald-600 border border-emerald-100/50 hover:bg-emerald-500 hover:text-white transition-all text-[11px] font-bold active:scale-95 shadow-sm flex items-center justify-center">💰</button>
                                                 <button onClick={(e) => { e.stopPropagation(); editCustomer(customer); setIsCustomerFormOpen(true); }} className="h-7 w-7 rounded-md bg-slate-50 text-slate-600 border border-slate-200/60 hover:bg-slate-700 hover:text-white transition-all flex items-center justify-center font-bold active:scale-95 shadow-sm">✎</button>
@@ -411,6 +423,18 @@ const CustomersView = ({
                                                 className="!rounded-xl border-slate-200 focus:!ring-slate-300 shadow-sm"
                                             />
                                         </div>
+
+                                        {(!customerForm.type || customerForm.type === 'CLIENTE') && (
+                                            <Input
+                                                label="Correo Electrónico (Facturación Digital)"
+                                                type="email"
+                                                placeholder="cliente@correo.com"
+                                                name="email"
+                                                value={customerForm.email || ''}
+                                                onChange={handleCustomerFormChange}
+                                                className="!rounded-xl border-slate-200 focus:!ring-indigo-300 shadow-sm"
+                                            />
+                                        )}
 										
 										{duplicateContact && (
                                             <div className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">

@@ -14,7 +14,7 @@ export const useCustomers = (onDataUpdated, currentView) => {
     // ESTADOS para el formulario (Esqueleto Unificado)
     // FIX UX: Agregamos 'original_type' para blindar la edición
     const [customerForm, setCustomerForm] = useState({ 
-        id: null, full_name: '', id_number: '', phone: '', institution: '', status: 'ACTIVO', type: 'CLIENTE', original_type: null
+        id: null, full_name: '', id_number: '', phone: '', email: '', institution: '', status: 'ACTIVO', type: 'CLIENTE', original_type: null
     });
 
     const normalizeDoc = (doc) => String(doc || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -86,7 +86,8 @@ export const useCustomers = (onDataUpdated, currentView) => {
             const results = allCustomers.filter(c =>
                 (c.full_name || '').toLowerCase().includes(lowerQuery) ||
                 (c.id_number || '').toLowerCase().includes(lowerQuery) ||
-                (c.phone || '').includes(lowerQuery)
+                (c.phone || '').includes(lowerQuery) ||
+                (c.email || '').toLowerCase().includes(lowerQuery)
             );
             setFilteredCustomers(results);
         } else {
@@ -102,6 +103,7 @@ export const useCustomers = (onDataUpdated, currentView) => {
             full_name: customer.full_name,
             id_number: customer.id_number,
             phone: customer.phone || '',
+            email: customer.email || '',
             institution: customer.institution || '',
             status: customer.status || 'ACTIVO',
             type: customer.type || 'CLIENTE',
@@ -323,7 +325,7 @@ export const useCustomers = (onDataUpdated, currentView) => {
                 customClass: { popup: 'rounded-[1.5rem] p-6' }
             });
 
-            setCustomerForm({ id: null, full_name: '', id_number: '', phone: '', institution: '', status: 'ACTIVO', type: 'CLIENTE', original_type: null });
+            setCustomerForm({ id: null, full_name: '', id_number: '', phone: '', email: '', institution: '', status: 'ACTIVO', type: 'CLIENTE', original_type: null });
             loadCustomers();
             return true;
         } catch (error) {
@@ -381,6 +383,8 @@ export const useCustomers = (onDataUpdated, currentView) => {
             }
         } else if (name === 'phone') {
             newValue = validatePhone(value);
+        } else if (name === 'email') {
+            newValue = value.trim().toLowerCase();
         }
 
         setCustomerForm(prev => ({ ...prev, [name]: newValue }));

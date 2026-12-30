@@ -1582,9 +1582,13 @@ export const generateReceiptHTML = (saleId, customer, items, invoiceType = 'FISC
     const receiptSecondary = configFiscalBrand.receiptSecondaryMessage || brand.receiptSecondaryMessage || 'Recibí conforme mercancía y servicios.';
     const receiptFooter = configFiscalBrand.receiptFooterMessage || brand.receiptFooterMessage || '*** GRACIAS POR SU COMPRA ***';
 
-    // ðŸš€ FIX UX APLICADO: Extraemos los nÃºmeros exactos enviados desde el frontend (saleId ahora trae el correlativo)
-    const cleanRawNum = String(saleId).replace(/[^0-9]/g, '');
-    const ticketNumber = cleanRawNum.padStart(8, '0');
+
+    // 🚀 FIX UX APLICADO: Conserva serie exacta en Facturación Electrónica (ej. A-421531)
+    const isDigitalDoc = ['ELECTRONIC', 'ELECTRONIC_BILLING'].includes(invoiceType);
+    const cleanRawNum = String(saleId || '').replace(/[^0-9]/g, '');
+    const ticketNumber = isDigitalDoc
+        ? String(saleId || '').trim()
+        : cleanRawNum.padStart(8, '0');
 
     return `
 <!DOCTYPE html>
