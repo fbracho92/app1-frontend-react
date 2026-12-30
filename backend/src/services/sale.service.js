@@ -731,11 +731,14 @@ const voidSale = async (saleId, payloadData, empresaId) => {
             const digitalConfig = await getTenantDigitalConfig(client, empresaId);
             const adapter = getAdapter(digitalConfig.provider);
 
+            const baseInvoiceNum = saleCheck.rows[0].fiscal_invoice_number || `INT-${saleId}`;
+            const baseControlNum = saleCheck.rows[0].fiscal_control_number || baseInvoiceNum;
+
             const voidRes = await adapter.voidDocument(
                 digitalConfig,
                 {
-                    invoiceNumber: saleCheck.rows[0].fiscal_invoice_number,
-                    controlNumber: saleCheck.rows[0].fiscal_control_number
+                    invoiceNumber: baseInvoiceNum,
+                    controlNumber: baseControlNum
                 },
                 reason
             );
@@ -744,8 +747,8 @@ const voidSale = async (saleId, payloadData, empresaId) => {
                 throw new Error('La imprenta digital rechazó la anulación (Nota de Crédito).');
             }
 
-            finalNcNumber = voidRes.rawResponse?.resultado?.numeroDocumento || finalNcNumber || `NC-${saleCheck.rows[0].fiscal_invoice_number}`;
-            finalNcControl = voidRes.rawResponse?.resultado?.numeroControl || finalNcControl || saleCheck.rows[0].fiscal_control_number;
+            finalNcNumber = voidRes.rawResponse?.resultado?.numeroDocumento || finalNcNumber || `NC-${baseInvoiceNum}`;
+            finalNcControl = voidRes.rawResponse?.resultado?.numeroControl || finalNcControl || baseControlNum;
         }
 
         await client.query(`
