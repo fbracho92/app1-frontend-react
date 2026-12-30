@@ -169,7 +169,12 @@ const createSale = async (data, empresaId) => {
             subtotalTaxableUsd = 0;
         }
 
-        const discountUsd = discount ? parseFloat(discount) : 0;
+        const rawTotalBaseCheck = subtotalTaxableUsd + subtotalExemptUsd;
+        const parsedDiscount = discount ? parseFloat(discount) : 0;
+        if (isNaN(parsedDiscount) || parsedDiscount < 0) {
+            throw new Error('El descuento no puede ser negativo.');
+        }
+        const discountUsd = Math.min(parsedDiscount, rawTotalBaseCheck);
 
         // 🛡️ CORRECCIÓN CRÍTICA: Prorrateo del descuento sobre las bases
         let finalTaxableUsd = subtotalTaxableUsd;
@@ -384,6 +389,17 @@ const createSale = async (data, empresaId) => {
                 if (cRes.rows.length > 0) buyer = { ...buyer, ...cRes.rows[0] };
             }
 
+            const cleanBuyerEmail = String(buyer.email || '').trim().toLowerCase();
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanBuyerEmail)) {
+                throw new Error('La facturación digital requiere un correo electrónico válido del cliente.');
+            }
+
+            const baseVesExact = parseFloat((finalTaxableUsd * rateToUse).toFixed(2));
+            const exemptVesExact = parseFloat((finalExemptUsd * rateToUse).toFixed(2));
+            const ivaVesExact = parseFloat((baseVesExact * IVA_RATE).toFixed(2));
+            const discountVesExact = parseFloat((discountUsd * rateToUse).toFixed(2));
+            const totalVesExact = parseFloat((baseVesExact + exemptVesExact + ivaVesExact).toFixed(2));
+
             const rawId = String(buyer.id_number || 'V00000000').trim().toUpperCase();
             const emission = await adapter.emitDocument(digitalConfig, {
                 internalNumber: internalControlNumber || saleId,
@@ -392,11 +408,12 @@ const createSale = async (data, empresaId) => {
                 customerIdNumber: rawId.replace(/[^0-9]/g, ''),
                 customerName: buyer.full_name || 'Consumidor Final',
                 customerAddress: buyer.institution || 'Venezuela',
-                customerEmail: buyer.email || '',
-                baseVes: parseFloat((finalTaxableUsd * rateToUse).toFixed(2)),
-                exemptVes: parseFloat((finalExemptUsd * rateToUse).toFixed(2)),
-                ivaVes: parseFloat((ivaUsd * rateToUse).toFixed(2)),
-                totalVes: parseFloat(totalVes.toFixed(2)),
+                customerEmail: cleanBuyerEmail,
+                discountVes: discountVesExact,
+                baseVes: baseVesExact,
+                exemptVes: exemptVesExact,
+                ivaVes: ivaVesExact,
+                totalVes: totalVesExact,
                 items: processedItems.map((it) => {
                     const qty = parseFloat(it.quantity) || 1;
                     const priceVes = parseFloat((parseFloat(it.price_usd || 0) * rateToUse).toFixed(2));

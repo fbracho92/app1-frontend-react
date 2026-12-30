@@ -505,15 +505,26 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
             }
         }
 
-        // CASO D: Obligatoriedad absoluta para CrÃ©dito, Delivery o DonaciÃ³n
-        if ((isCreditSale || isDonationSale || isDelivery) && (!payloadCustomerData.full_name || !payloadCustomerData.id_number || payloadCustomerData.full_name.includes('CASUAL') || payloadCustomerData.full_name.includes('FINAL'))) {
-            return Swal.fire({ 
-                icon: 'warning', title: 'Datos Obligatorios', 
-                text: 'Las operaciones de Cr\u00E9dito, Delivery o Donaci\u00F3n exigen el registro exacto del cliente (C\u00E9dula y Nombre).', 
-                confirmButtonText: 'Completar Datos', 
-                customClass: { popup: 'rounded-2xl', confirmButton: 'bg-blue-600 text-white px-5 py-2.5 rounded-xl font-bold shadow-md hover:bg-blue-700' }, buttonsStyling: false 
+        // CASO D: Obligatoriedad absoluta para Crédito, Delivery o Donación
+        if ((isCreditSale || isDonationSale || isDelivery) && (
+            !payloadCustomerData.full_name ||
+            !payloadCustomerData.id_number ||
+            payloadCustomerData.full_name.includes('CASUAL') ||
+            payloadCustomerData.full_name.includes('FINAL') ||
+            (isFiscalInvoice && isElectronicMode && !hasValidEmail)
+        )) {
+            return Swal.fire({
+                icon: 'warning',
+                title: 'Datos Obligatorios',
+                text: isFiscalInvoice && isElectronicMode
+                    ? 'Para Crédito, Delivery o Donación con Facturación Digital es obligatorio registrar Nombre, Cédula/RIF y Correo electrónico válido.'
+                    : 'Las operaciones de Crédito, Delivery o Donación exigen el registro exacto del cliente (Cédula y Nombre).',
+                confirmButtonText: 'Completar Datos',
+                customClass: { popup: 'rounded-2xl', confirmButton: 'bg-blue-600 text-white px-5 py-2.5 rounded-xl font-bold shadow-md hover:bg-blue-700' },
+                buttonsStyling: false
             }).then(() => {
-                setIsPaymentModalOpen(false); setIsCustomerModalOpen(true);
+                setIsPaymentModalOpen(false);
+                setTimeout(() => setIsCustomerModalOpen(true), 150);
             });
         }
         

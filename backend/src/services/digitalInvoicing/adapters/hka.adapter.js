@@ -86,6 +86,7 @@ module.exports = {
             nroItems: invoice.items.length,
             montoGravadoTotal: invoice.baseVes,
             montoExentoTotal: invoice.exemptVes,
+            totalDescuento: invoice.discountVes || 0,
             totalIVA: invoice.ivaVes,
             totalAPagar: invoice.totalVes
           }
