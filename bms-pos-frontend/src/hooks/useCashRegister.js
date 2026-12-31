@@ -243,8 +243,13 @@ export const useCashRegister = ({ bcvRate, addToCart, onShiftClosed, dailySalesL
         let expectedZelle = 0;
 
         if (dailySalesList && dailySalesList.length > 0) {
+            const shiftStartMs = initial?.opened_at ? new Date(initial.opened_at).getTime() : 0;
+
             dailySalesList.forEach(sale => {
                 if (sale.status === 'ANULADO') return; // Saltamos ventas anuladas
+                if (shiftStartMs && sale.created_at && new Date(sale.created_at).getTime() < shiftStartMs) {
+                    return; // Ignoramos ventas de turnos anteriores cerrados hoy
+                }
                 const methodStr = sale.payment_method || '';
                 
                 // 1. Extrae el número exacto para Pago Móvil (Incluso si es pago mixto)
