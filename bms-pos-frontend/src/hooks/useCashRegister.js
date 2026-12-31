@@ -64,24 +64,27 @@ export const useCashRegister = ({ bcvRate, addToCart, onShiftClosed, dailySalesL
             html: `
             <div class="text-left font-sans px-1">
                 <p class="text-center text-slate-500 text-[11px] mb-4 font-medium leading-relaxed">
-                    Indica el efectivo base en gaveta (Sencillo) para comenzar.
+                    Paso 1 de 1: Ingresa el <b>sencillo inicial</b> que tienes en la gaveta para dar vuelto (si empiezas en cero, deja los campos vac&iacute;os).
                 </p>
                 <div class="grid grid-cols-2 gap-3">
-                    <div class="bg-slate-50 p-2 rounded-xl border border-slate-100 group focus-within:border-blue-300 focus-within:bg-blue-50/30 transition-all duration-300">
-                        <label class="block text-[9px] font-bold text-blue-500 uppercase tracking-widest mb-1 ml-1">Bolivares</label>
+                    <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100 group focus-within:border-blue-300 focus-within:bg-blue-50/30 transition-all duration-300">
+                        <label class="block text-[9px] font-bold text-blue-600 uppercase tracking-widest mb-1 ml-1">Efectivo en Bs</label>
                         <div class="relative">
-                            <span class="absolute left-2 top-1/2 -translate-y-1/2 text-blue-500 font-black text-sm">Bs</span>
+                            <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-blue-500 font-black text-sm">Bs</span>
                             <input id="init-ves" type="number" step="0.01" min="0" class="w-full pl-8 pr-2 py-2 bg-white border border-slate-200 rounded-lg font-black text-slate-700 text-base focus:outline-none focus:border-blue-400 transition-all placeholder:text-slate-300 shadow-sm" placeholder="0.00" autocomplete="off">
                         </div>
                     </div>
-                    <div class="bg-slate-50 p-2 rounded-xl border border-slate-100 group focus-within:border-emerald-300 focus-within:bg-emerald-50/30 transition-all duration-300">
-                        <label class="block text-[9px] font-bold text-emerald-500 uppercase tracking-widest mb-1 ml-1">Divisas</label>
+                    <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100 group focus-within:border-emerald-300 focus-within:bg-emerald-50/30 transition-all duration-300">
+                        <label class="block text-[9px] font-bold text-emerald-600 uppercase tracking-widest mb-1 ml-1">Efectivo en Ref ($)</label>
                         <div class="relative">
-                            <span class="absolute left-2 top-1/2 -translate-y-1/2 text-emerald-500 font-black text-xs uppercase tracking-wider">Ref</span>
-                            <input id="init-usd" type="number" step="0.01" min="0" class="w-full pl-8 pr-2 py-2 bg-white border border-slate-200 rounded-lg font-black text-slate-700 text-base focus:outline-none focus:border-emerald-400 transition-all placeholder:text-slate-300 shadow-sm" placeholder="0.00" autocomplete="off">
+                            <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-emerald-500 font-black text-xs uppercase tracking-wider">Ref</span>
+                            <input id="init-usd" type="number" step="0.01" min="0" class="w-full pl-9 pr-2 py-2 bg-white border border-slate-200 rounded-lg font-black text-slate-700 text-base focus:outline-none focus:border-emerald-400 transition-all placeholder:text-slate-300 shadow-sm" placeholder="0.00" autocomplete="off">
                         </div>
                     </div>
                 </div>
+                <p class="text-[10px] text-slate-400 text-center mt-3 font-medium">
+                    Este monto se sumar&aacute; autom&aacute;ticamente al cierre de tu turno.
+                </p>
             </div>
         `,
             showCancelButton: true,
@@ -290,8 +293,8 @@ export const useCashRegister = ({ bcvRate, addToCart, onShiftClosed, dailySalesL
             padding: 0,
             background: '#f8fafc', 
             showCancelButton: true,
-            confirmButtonText: '<span class="flex items-center justify-center gap-2 sm:gap-3"><span>🔒</span> <span>CONFIRMAR CIERRE</span></span>',
-            cancelButtonText: 'Cancelar Operaci\u00F3n',
+            confirmButtonText: '<span class="flex items-center justify-center gap-2 sm:gap-3"><span>🔒</span> <span>Finalizar y Cerrar Turno</span></span>',
+            cancelButtonText: 'Volver',
 
             buttonsStyling: false,
             customClass: {
@@ -336,7 +339,7 @@ export const useCashRegister = ({ bcvRate, addToCart, onShiftClosed, dailySalesL
                     
                     <div class="md:col-span-7 p-4 sm:p-8 space-y-4 sm:space-y-6 border-b sm:border-b-0 sm:border-r border-slate-100 bg-[#FAFAFA]">
                         <h3 class="text-[10px] sm:text-xs font-black text-slate-400 uppercase tracking-widest mb-2 sm:mb-4 flex items-center gap-2">
-                            <span class="w-2 h-2 rounded-full bg-blue-500"></span> Conteo de Efectivo
+                            <span class="w-2 h-2 rounded-full bg-blue-500"></span> 1. Cuenta el efectivo en gaveta
                         </h3>
 
                         <div class="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl shadow-[0_4px_20px_-10px_rgba(0,0,0,0.1)] border border-slate-100 group focus-within:ring-4 focus-within:ring-blue-50 transition-all cursor-text relative overflow-hidden" onclick="document.getElementById('inp-bs').focus()">
@@ -393,7 +396,7 @@ export const useCashRegister = ({ bcvRate, addToCart, onShiftClosed, dailySalesL
 
                     <div class="md:col-span-5 p-4 sm:p-8 bg-white flex flex-col h-full">
                         <h3 class="text-[10px] sm:text-xs font-black text-slate-400 uppercase tracking-widest mb-2 sm:mb-4 flex items-center gap-2">
-                            <span class="w-2 h-2 rounded-full bg-purple-50 shrink-0"></span> <span class="truncate">Verificaci&oacute;n Digital</span>
+                            <span class="w-2 h-2 rounded-full bg-purple-500 shrink-0"></span> <span class="truncate">2. Confirma pagos digitales</span>
                         </h3>
                         
                         <div class="space-y-2 sm:space-y-3 flex-1">
@@ -511,15 +514,41 @@ export const useCashRegister = ({ bcvRate, addToCart, onShiftClosed, dailySalesL
                 const isAlarming = Math.abs(finalDiffBs) > 20 || Math.abs(finalDiffUsd) > 1;
 
                 if (isAlarming) {
+                    const diffBsText = finalDiffBs === 0
+                        ? '<span class="text-emerald-600 font-bold">Cuadre exacto</span>'
+                        : `<span class="${finalDiffBs > 0 ? 'text-blue-600' : 'text-rose-600'} font-black">${finalDiffBs > 0 ? 'Sobra +' : 'Falta '}${formatBs(finalDiffBs)} Bs</span>`;
+
+                    const diffUsdText = finalDiffUsd === 0
+                        ? '<span class="text-emerald-600 font-bold">Cuadre exacto</span>'
+                        : `<span class="${finalDiffUsd > 0 ? 'text-blue-600' : 'text-rose-600'} font-black">${finalDiffUsd > 0 ? 'Sobra +' : 'Falta '}$${formatUSD(finalDiffUsd)}</span>`;
+
                     const confirmMistake = await Swal.fire({
-                        title: 'Diferencia Detectada',
-                        text: 'Los montos ingresados no coinciden con el sistema. \u00BFDeseas continuar de todas formas?',
+                        title: 'Revisa tu conteo antes de cerrar',
+                        html: `
+                            <div class="text-left font-sans text-xs text-slate-600 space-y-3 mt-2">
+                                <p class="text-center text-slate-500">El efectivo que contaste no coincide con lo que espera el sistema:</p>
+                                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
+                                    <div class="flex justify-between items-center">
+                                        <span class="font-bold text-slate-500 uppercase text-[10px]">Gaveta Bol&iacute;vares</span>
+                                        ${diffBsText}
+                                    </div>
+                                    <div class="flex justify-between items-center border-t border-slate-200/70 pt-2">
+                                        <span class="font-bold text-slate-500 uppercase text-[10px]">Gaveta Divisas</span>
+                                        ${diffUsdText}
+                                    </div>
+                                </div>
+                                <p class="text-[11px] text-slate-400 text-center">
+                                    Si el conteo es correcto, puedes cerrar y dejar la diferencia registrada en auditor&iacute;a.
+                                </p>
+                            </div>
+                        `,
                         icon: 'warning',
                         showCancelButton: true,
-                        confirmButtonText: 'S\u00ED, Registrar Faltante/Sobrante',
-                        cancelButtonText: 'Recontar',
-                        confirmButtonColor: '#f59e0b',
-                        cancelButtonColor: '#1e293b'
+                        confirmButtonText: 'Cerrar y registrar diferencia',
+                        cancelButtonText: 'Volver a contar',
+                        confirmButtonColor: '#d97706',
+                        cancelButtonColor: '#0f172a',
+                        customClass: { popup: 'rounded-[2rem]' }
                     });
                     if (!confirmMistake.isConfirmed) return handleCashClose(); 
                 }

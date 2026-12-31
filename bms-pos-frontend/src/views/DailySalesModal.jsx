@@ -39,10 +39,10 @@ export const DailySalesModal = ({
                     <div className="flex-1 min-w-0 pr-4">
                         <h3 className="text-lg sm:text-2xl font-black text-slate-800 tracking-tight flex items-center gap-2 sm:gap-3">
                             <span className="bg-indigo-600 text-white min-w-[28px] h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm sm:text-lg shadow-md shadow-indigo-200">📊</span>
-                            <span className="truncate">Monitor de Operaciones</span>
+                            <span className="truncate">Resumen del D&iacute;a</span>
                         </h3>
                         <p className="text-[9px] sm:text-xs font-bold text-slate-400 uppercase tracking-widest mt-1 ml-9 sm:ml-11 truncate">
-                            Reporte X <span className="hidden sm:inline">(Preliminar)</span> • {new Date().toLocaleDateString('es-VE', { weekday: 'short', day: 'numeric', month: 'short' })}
+                            Revisa tus ventas antes de cerrar caja • {new Date().toLocaleDateString('es-VE', { weekday: 'short', day: 'numeric', month: 'short' })}
                         </p>
                     </div>
                     {/* Botón Cerrar */}
@@ -195,8 +195,8 @@ export const DailySalesModal = ({
                             onClick={handleCashClose}
                             className="flex-[2] sm:flex-none bg-slate-900 hover:bg-black text-white px-4 sm:px-6 py-3 rounded-xl font-bold text-xs sm:text-sm shadow-lg shadow-slate-900/20 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 active:scale-95 outline-none"
                         >
-                            <span>📠</span>
-                            <span className="truncate">Auditar y Cerrar Caja (Z)</span>
+                            <span>🔒</span>
+                            <span className="truncate">Ir al Cierre de Caja</span>
                         </button>
                     </div>
                 </div>
