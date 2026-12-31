@@ -124,5 +124,92 @@ export const useDelivery = (onGlobalUpdate) => {
         }
     };
 
-    return { deliveries, drivers, isLoading, fetchDeliveries, fetchDrivers, changeStatus };
+   const reassignDriver = async (order) => {
+        const saleId = order?.sale_id || order?.id;
+        if (!saleId) return;
+
+        let activeDrivers = (drivers || []).filter(d => String(d.status || 'ACTIVO').toUpperCase() === 'ACTIVO');
+        if (activeDrivers.length === 0) {
+            try {
+                const res = await DeliveryService.getDrivers();
+                activeDrivers = (res.data || []).filter(d => String(d.status || 'ACTIVO').toUpperCase() === 'ACTIVO');
+            } catch (e) {
+                console.error('Error cargando motorizados activos:', e);
+            }
+        }
+
+        const currentDriverId = String(order?.delivery_info?.driver_id || '');
+        const candidates = activeDrivers.filter(d => String(d.id) !== currentDriverId);
+
+        if (candidates.length === 0) {
+            return Swal.fire({
+                icon: 'info',
+                title: 'Sin reemplazos activos',
+                text: 'Registra o activa otro transportista en Directorio General → Transporte para reasignar.',
+                customClass: { popup: 'rounded-[2rem]' }
+            });
+        }
+
+        const optionsHtml = candidates
+            .map(d => `<option value="${d.id}">${d.name}${d.vehicle_info ? ` (${d.vehicle_info})` : ''}</option>`)
+            .join('');
+
+        const { value } = await Swal.fire({
+            title: `Reasignar Ticket #${saleId}`,
+            html: `
+                <div class="text-left font-sans space-y-3 mt-2">
+                    <p class="text-xs text-slate-500">Actual: <b>${order?.delivery_info?.driver_name || 'POR ASIGNAR'}</b></p>
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Nuevo motorizado activo *</label>
+                        <select id="reassign-driver-select" class="w-full border border-slate-200 rounded-xl p-2.5 text-sm font-bold text-slate-700">${optionsHtml}</select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Motivo (opcional)</label>
+                        <input id="reassign-reason-input" class="w-full border border-slate-200 rounded-xl p-2.5 text-sm" placeholder="Ej: Avería en moto, cambio de ruta..." />
+                    </div>
+                </div>
+            `,
+            showCancelButton: true,
+            confirmButtonText: 'Confirmar reasignación',
+            cancelButtonText: 'Cancelar',
+            buttonsStyling: false,
+            customClass: {
+                popup: 'rounded-[2rem] p-6 shadow-2xl',
+                actions: 'flex gap-3 w-full mt-5',
+                confirmButton: 'flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl',
+                cancelButton: 'flex-1 bg-slate-100 text-slate-600 hover:bg-slate-200 font-bold py-3 rounded-xl'
+            },
+            preConfirm: () => ({
+                driver_id: document.getElementById('reassign-driver-select').value,
+                reason: document.getElementById('reassign-reason-input').value.trim()
+            })
+        });
+
+        if (!value?.driver_id) return;
+
+        try {
+            Swal.fire({
+                title: '',
+                html: '<span class="text-sm font-bold text-slate-500 animate-pulse">Reasignando transporte...</span>',
+                allowOutsideClick: false,
+                background: 'transparent',
+                backdrop: 'rgba(255,255,255,0.8)',
+                didOpen: () => Swal.showLoading(),
+                customClass: { popup: 'shadow-none border-0' }
+            });
+            await DeliveryService.reassignDriver(saleId, value);
+            await fetchDeliveries();
+            if (onGlobalUpdate) onGlobalUpdate();
+            Swal.fire({ icon: 'success', title: 'Transporte reasignado', timer: 1600, showConfirmButton: false, customClass: { popup: 'rounded-[2rem]' } });
+        } catch (err) {
+            Swal.fire({
+                icon: 'error',
+                title: 'No se pudo reasignar',
+                text: err.response?.data?.message || 'Error de conexión.',
+                customClass: { popup: 'rounded-[2rem]' }
+            });
+        }
+    };
+
+    return { deliveries, drivers, isLoading, fetchDeliveries, fetchDrivers, changeStatus, reassignDriver };
 };

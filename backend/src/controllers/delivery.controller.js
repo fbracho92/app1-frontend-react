@@ -71,11 +71,25 @@ const linkSale = async (req, res) => {
 const updateStatus = async (req, res) => {
     try {
         const { status } = req.body;
-        // 🚨 SAAS: Extraemos empresaId
         const empresaId = req.user.empresa_id;
         const result = await DeliveryService.updateDeliveryStatus(req.params.id, status, empresaId);
         res.json(result);
-    } catch (error) { res.status(500).json({ message: 'Error al actualizar estatus' }); }
+    } catch (error) {
+        const code = error.status || error.statusCode || 500;
+        res.status(code).json({ message: error.message || 'Error al actualizar estatus' });
+    }
+};
+
+const reassignDriver = async (req, res) => {
+    try {
+        const { driver_id, driverId, reason } = req.body;
+        const empresaId = req.user.empresa_id;
+        const result = await DeliveryService.reassignDriver(req.params.id, driver_id ?? driverId, empresaId, reason);
+        res.json(result);
+    } catch (error) {
+        const code = error.status || error.statusCode || 500;
+        res.status(code).json({ message: error.message || 'Error al reasignar motorizado' });
+    }
 };
 
 // 5. OBTENER HISTORIAL DE DESPACHOS
@@ -98,5 +112,6 @@ module.exports = {
     getActiveDeliveries, 
     linkSale, 
     updateStatus,
-    getDeliveryHistory    
+    getDeliveryHistory,
+    reassignDriver
 };

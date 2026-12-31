@@ -8,7 +8,8 @@ const {
     getActiveDeliveries, 
     linkSale, 
     updateStatus,
-    getDeliveryHistory
+    getDeliveryHistory,
+    reassignDriver
 } = require('../controllers/delivery.controller');
 
 // =========================================================================
@@ -24,6 +25,7 @@ router.put('/drivers/:id', updateDriver);    // 🚀 NUEVA: Edita datos y cambia
 router.get('/active', getActiveDeliveries);
 router.post('/link', linkSale);
 router.put('/:id/status', updateStatus);
+router.put('/:id/reassign', reassignDriver);
 
 router.get('/history', getDeliveryHistory);
 

@@ -407,7 +407,7 @@ function MainApp({ user, handleLogout }) {
 
 
     // 🚨 === CUSTOM HOOK: LÓGICA DE DELIVERY MANAGER ===
-    const { deliveries, drivers, fetchDeliveries, fetchDrivers, changeStatus } = useDelivery(() => fetchData());
+    const { deliveries, drivers, fetchDeliveries, fetchDrivers, changeStatus, reassignDriver } = useDelivery(() => fetchData());
 
 
     const [reportDateRange, setReportDateRange] = useState(() => {
@@ -1558,6 +1558,7 @@ useEffect(() => {
                     deliveries={deliveries}
                     fetchDeliveries={fetchDeliveries}
                     changeStatus={changeStatus}
+                    reassignDriver={reassignDriver}
                     printDeliveryGuide={printDeliveryGuide}
                     printDailyManifest={printDailyManifest}
                     dailySales={dailySalesList}

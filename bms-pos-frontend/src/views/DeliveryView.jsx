@@ -303,7 +303,7 @@ const DeliveryHistoryModal = ({ isOpen, onClose, historyData, printDeliveryGuide
 };
 
 // 🚀 2. COMPONENTE COLUMNA KANBAN ESTANDARIZADO (MINIMALISTA)
-const KanbanCol = ({ title, emoji, items, color, bgHeader, onMove, nextStatus, printDeliveryGuide }) => (
+const KanbanCol = ({ title, emoji, items, color, bgHeader, onMove, onReassign, nextStatus, printDeliveryGuide }) => (
     <div className="w-[85vw] sm:w-[340px] lg:flex-1 shrink-0 snap-center bg-white/60 backdrop-blur-xl rounded-[2rem] shadow-sm border border-slate-200/50 p-4 sm:p-5 flex flex-col h-full max-h-full">
         
         <div className="flex justify-between items-center mb-5 pb-3 border-b border-slate-100 shrink-0 px-1">
@@ -369,6 +369,16 @@ const KanbanCol = ({ title, emoji, items, color, bgHeader, onMove, nextStatus, p
                             </button>
                         )}
 
+                        {onReassign && order.sale_status !== 'ANULADO' && (
+                            <button
+                                type="button"
+                                onClick={() => onReassign(order)}
+                                className="w-full py-2 text-[9px] font-black text-indigo-600 bg-indigo-50/70 hover:bg-indigo-100 rounded-xl uppercase tracking-widest transition-colors outline-none"
+                            >
+                                Reasignar transporte
+                            </button>
+                        )}
+
                         {nextStatus && (
                             <button 
                                 onClick={() => onMove(order.sale_id, nextStatus)} 
@@ -414,7 +424,7 @@ const KanbanCol = ({ title, emoji, items, color, bgHeader, onMove, nextStatus, p
 );
 
 // 🚀 3. VISTA PRINCIPAL (Con Fetch Asíncrono al Endpoint Dedicado)
-export const DeliveryView = ({ deliveries, fetchDeliveries, changeStatus, printDeliveryGuide, printDailyManifest, fetchDeliveryHistory }) => {
+export const DeliveryView = ({ deliveries, fetchDeliveries, changeStatus, reassignDriver, printDeliveryGuide, printDailyManifest, fetchDeliveryHistory }) => {
     
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);
     const [historyData, setHistoryData] = useState([]);
@@ -499,6 +509,7 @@ export const DeliveryView = ({ deliveries, fetchDeliveries, changeStatus, printD
                     bgHeader="bg-amber-100/50" 
                     items={pendientes} 
                     onMove={changeStatus} 
+                    onReassign={reassignDriver}
                     nextStatus="EN_RUTA" 
                     printDeliveryGuide={printDeliveryGuide}
                 />
@@ -509,6 +520,7 @@ export const DeliveryView = ({ deliveries, fetchDeliveries, changeStatus, printD
                     bgHeader="bg-blue-100/50" 
                     items={enRuta} 
                     onMove={changeStatus} 
+                    onReassign={reassignDriver}
                     nextStatus="ENTREGADO" 
                 />
             </div>

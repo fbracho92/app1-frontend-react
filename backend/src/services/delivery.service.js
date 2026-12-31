@@ -219,7 +219,93 @@ const getDeliveryHistory = async (empresaId, limit = 50) => {
     return res.rows;
 };
 
-// 🚀 FIX EXPORTACIONES: Se agregan createDriver y updateDriver al final
+// 6. REASIGNAR MOTORIZADO ACTIVO (Con trazabilidad en JSONB y bloqueo fiscal)
+const reassignDriver = async (saleId, driverId, empresaId, reason = '') => {
+    const cleanDriverId = parseInt(driverId, 10);
+    if (!cleanDriverId) {
+        const err = new Error('Debe seleccionar un motorizado válido.');
+        err.status = 400;
+        throw err;
+    }
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+
+        const driverRes = await client.query(
+            `SELECT id, name, status FROM delivery_drivers WHERE id = $1 AND empresa_id = $2`,
+            [cleanDriverId, empresaId]
+        );
+        if (driverRes.rowCount === 0) {
+            const err = new Error('Motorizado no encontrado en su empresa.');
+            err.status = 404;
+            throw err;
+        }
+        const newDriver = driverRes.rows[0];
+        if (String(newDriver.status || '').toUpperCase() !== 'ACTIVO') {
+            const err = new Error('Solo puede reasignar a un motorizado con estatus ACTIVO.');
+            err.status = 409;
+            throw err;
+        }
+
+        const saleRes = await client.query(
+            `SELECT id, status, delivery_info FROM sales WHERE id = $1 AND empresa_id = $2 FOR UPDATE`,
+            [saleId, empresaId]
+        );
+        if (saleRes.rowCount === 0) {
+            const err = new Error('Venta no encontrada o sin permisos en la empresa.');
+            err.status = 404;
+            throw err;
+        }
+
+        const sale = saleRes.rows[0];
+        if (sale.status === 'ANULADO') {
+            const err = new Error('No se puede reasignar motorizado a una venta ANULADA.');
+            err.status = 409;
+            throw err;
+        }
+
+        const prevInfo = (sale.delivery_info && typeof sale.delivery_info === 'object') ? sale.delivery_info : {};
+        const prevStatus = String(prevInfo.status || 'PENDIENTE').toUpperCase();
+        if (!['PENDIENTE', 'EN_RUTA', 'DEVUELTO'].includes(prevStatus)) {
+            const err = new Error(`No se puede reasignar un despacho en estado ${prevStatus}.`);
+            err.status = 409;
+            throw err;
+        }
+
+        const historyEntry = {
+            from_driver_id: prevInfo.driver_id || null,
+            from_driver_name: prevInfo.driver_name || 'POR ASIGNAR',
+            to_driver_id: newDriver.id,
+            to_driver_name: newDriver.name,
+            reason: String(reason || '').trim() || 'Cambio operativo de transporte',
+            at: new Date().toISOString()
+        };
+
+        const nextInfo = {
+            ...prevInfo,
+            driver_id: String(newDriver.id),
+            driver_name: newDriver.name,
+            reassigned_at: new Date().toISOString(),
+            reassign_history: [...(Array.isArray(prevInfo.reassign_history) ? prevInfo.reassign_history : []), historyEntry]
+        };
+
+        const updatedRes = await client.query(
+            `UPDATE sales SET delivery_info = $1::jsonb, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND empresa_id = $3 RETURNING *`,
+            [JSON.stringify(nextInfo), saleId, empresaId]
+        );
+
+        await client.query('COMMIT');
+        return updatedRes.rows[0];
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+};
+
+// 🚀 FIX EXPORTACIONES: Se agregan createDriver, updateDriver y reassignDriver al final
 module.exports = { 
     getDrivers, 
     createDriver, 
@@ -227,5 +313,6 @@ module.exports = {
     getActiveDeliveries, 
     linkSaleToDelivery, 
     updateDeliveryStatus,
+    reassignDriver,
     getDeliveryHistory    
 };
