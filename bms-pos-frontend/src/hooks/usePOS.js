@@ -642,7 +642,8 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
             setIsDelivery(false); setDeliveryInfo({ driver_id: '', driver_name: '', address: '', status: 'PENDIENTE' });
             setPendingChangeNote(''); // ?? LIMPIEZA DE VUELTO
             if (onGlobalUpdate) onGlobalUpdate();
-        } catch (error) { 
+            window.dispatchEvent(new CustomEvent('bms:sales-updated'));
+        } catch (error) {
             Swal.fire({icon: 'error', title: 'Fallo al guardar', text: error.response?.data?.message || "Error", customClass: {popup: 'rounded-2xl'}}); 
         }
     };
@@ -1066,11 +1067,28 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
                     creditNoteData = { credit_note_control: controlNumber };
                 }
 
-                await SaleService.void(sale.id || sale.sale_id, { reason: reason, ...creditNoteData });
-                
-                Swal.fire({ icon: 'success', title: isFiscalPrinter || isFormaLibre ? 'Nota de Cr\u00E9dito Emitida' : 'Anulada Exitosamente', timer: 1500, showConfirmButton: false, customClass: { popup: 'rounded-[2rem]' } });
-                setShowSaleDetailModal(false); 
+                const voidRes = await SaleService.void(sale.id || sale.sale_id, { reason: reason, ...creditNoteData });
+                const voidData = voidRes?.data || {};
+
+                // Actualización instantánea en memoria para que el modal pase a rojo al momento
+                setSelectedSaleDetail(prev => prev ? ({
+                    ...prev,
+                    status: 'ANULADO',
+                    payment_method: `${prev.payment_method || ''} [ANULADO: ${reason}]`,
+                    credit_note_number: voidData.credit_note_number || creditNoteData.credit_note_number || prev.credit_note_number || null,
+                    credit_note_control: voidData.credit_note_control || creditNoteData.credit_note_control || prev.credit_note_control || null
+                }) : prev);
+
+                Swal.fire({
+                    icon: 'success',
+                    title: (isFiscalPrinter || isFormaLibre || isDigitalDoc) ? 'Nota de Cr\u00E9dito Emitida' : 'Anulada Exitosamente',
+                    timer: 1500,
+                    showConfirmButton: false,
+                    customClass: { popup: 'rounded-[2rem]' }
+                });
+
                 if (onGlobalUpdate) onGlobalUpdate('VOID');
+                window.dispatchEvent(new CustomEvent('bms:sales-updated'));
             } catch (error) { 
                 Swal.fire({title: 'Error al anular', text: 'Ocurri\u00F3 un problema de comunicaci\u00F3n.', icon: 'error', customClass: { popup: 'rounded-[2rem]' }}); 
             }

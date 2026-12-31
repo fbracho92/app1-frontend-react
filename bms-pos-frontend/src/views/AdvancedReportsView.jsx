@@ -1,4 +1,4 @@
-import React, { memo, useState } from 'react';
+import React, { memo, useState, useEffect } from 'react';
 import Swal from 'sweetalert2';
 
 
@@ -88,7 +88,21 @@ export const AdvancedReportsView = memo(({
      if (salesFilter === 'RET_DONE') return hasRet;
      return true;
  });
-    
+
+    // Auto-refresco en vivo al crear/anular ventas o al entrar a la pestaña SALES
+    useEffect(() => {
+        const handleSalesUpdated = () => {
+            if (reportTab === 'SALES') {
+                fetchSalesDetail();
+            } else if (reportTab === 'DASHBOARD') {
+                fetchAdvancedReport();
+            }
+        };
+
+        window.addEventListener('bms:sales-updated', handleSalesUpdated);
+        return () => window.removeEventListener('bms:sales-updated', handleSalesUpdated);
+    }, [reportTab, fetchSalesDetail, fetchAdvancedReport]);
+
     return (
         /* --- VISTA: INTELIGENCIA DE NEGOCIOS (REDISEÑO PRO + DRILL DOWN + CIERRES) --- */
         <div className="p-4 md:p-8 overflow-y-auto h-full animate-slide-up bg-slate-50">
