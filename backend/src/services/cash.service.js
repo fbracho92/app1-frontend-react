@@ -84,7 +84,7 @@ const openShift = async (initial_cash_usd, initial_cash_ves, registerId, userId,
 const processPaymentTotals = (salesRows, creditsRows, currentRate) => {
     let sys = { cash_usd: 0, cash_ves: 0, zelle: 0, pm: 0, punto: 0, donations: 0, credits: 0 };
 
-    const processPayment = (pmRaw, amount, rate) => {
+    const processPayment = (pmRaw, amount, rate, exactVes = null) => {
         const pm = (pmRaw || '').toUpperCase();
         
         if (pm.includes('DONACION') || pm.includes('REGALO')) { sys.donations += amount; return; }
@@ -116,11 +116,16 @@ const processPaymentTotals = (salesRows, creditsRows, currentRate) => {
                 }
             });
         } else {
+            const matchSingleBs = pmRaw.match(/:\s*Bs\.?\s*([\d\.,]+)/i);
+            const resolvedVes = (matchSingleBs && matchSingleBs[1])
+                ? parseFloat(matchSingleBs[1].replace(',', '.'))
+                : (exactVes !== null && exactVes > 0 ? exactVes : (amount * rate));
+
             if (pm.includes('EFECTIVO') && (pm.includes('USD') || pm.includes('REF'))) sys.cash_usd += amount;
-            else if (pm.includes('EFECTIVO') && (pm.includes('BS') || pm.includes('BOLIVARES'))) sys.cash_ves += (amount * rate);
+            else if (pm.includes('EFECTIVO') && (pm.includes('BS') || pm.includes('BOLIVARES'))) sys.cash_ves += resolvedVes;
             else if (pm.includes('ZELLE')) sys.zelle += amount;
-            else if (pm.includes('PAGO MOVIL') || pm.includes('MOVIL')) sys.pm += (amount * rate);
-            else if (pm.includes('PUNTO') || pm.includes('TARJETA') || pm.includes('DEBITO')) sys.punto += (amount * rate);
+            else if (pm.includes('PAGO MOVIL') || pm.includes('MOVIL')) sys.pm += resolvedVes;
+            else if (pm.includes('PUNTO') || pm.includes('TARJETA') || pm.includes('DEBITO')) sys.punto += resolvedVes;
         }
     };
 
@@ -133,7 +138,8 @@ const processPaymentTotals = (salesRows, creditsRows, currentRate) => {
             const initialMethod = (row.payment_method || '').split(' || ')[0];
             const rateSnapshot = parseFloat(row.bcv_rate_snapshot);
             const rate = (rateSnapshot && rateSnapshot > 0) ? rateSnapshot : (currentRate || 1);
-            processPayment(initialMethod, initialPayment, rate);
+            const exactVes = abonosEnEsteTurno === 0 && row.total_ves ? parseFloat(row.total_ves) : null;
+            processPayment(initialMethod, initialPayment, rate, exactVes);
         }
     });
 
@@ -172,7 +178,7 @@ const getStatus = async (registerId, userId, empresaId, userRole) => {
     const globalRate = getRate() || 40.00;
 
     // 🚨 SAAS: Filtramos ventas y abonos del turno por empresa_id ($3)
-    const salesRes = await pool.query(`SELECT id, payment_method, amount_paid_usd, bcv_rate_snapshot FROM sales WHERE created_at >= $1 AND status != 'ANULADO' AND register_id = $2 AND empresa_id = $3`, [shift.opened_at, registerId, empresaId]);
+    const salesRes = await pool.query(`SELECT id, payment_method, amount_paid_usd, total_ves, bcv_rate_snapshot FROM sales WHERE created_at >= $1 AND status != 'ANULADO' AND register_id = $2 AND empresa_id = $3`, [shift.opened_at, registerId, empresaId]);
     const creditsRes = await pool.query(`SELECT cp.sale_id, cp.amount_usd, cp.payment_method FROM credit_payments cp JOIN sales s ON cp.sale_id = s.id WHERE cp.payment_date >= $1 AND s.status != 'ANULADO' AND s.register_id = $2 AND s.empresa_id = $3`, [shift.opened_at, registerId, empresaId]);
 
     const systemTotals = processPaymentTotals(salesRes.rows, creditsRes.rows, globalRate);
@@ -207,7 +213,7 @@ const closeShift = async (payload, registerId, userId, userRole, empresaId) => {
         const globalRate = getRate() || 40.00;
 
         // 🚨 SAAS: Recalculamos con los datos específicos de la empresa
-        const salesRes = await client.query(`SELECT id, payment_method, amount_paid_usd, bcv_rate_snapshot FROM sales WHERE created_at >= $1 AND status != 'ANULADO' AND register_id = $2 AND empresa_id = $3`, [shift.opened_at, registerId, empresaId]);
+        const salesRes = await client.query(`SELECT id, payment_method, amount_paid_usd, total_ves, bcv_rate_snapshot FROM sales WHERE created_at >= $1 AND status != 'ANULADO' AND register_id = $2 AND empresa_id = $3`, [shift.opened_at, registerId, empresaId]);
         const creditsRes = await client.query(`SELECT cp.sale_id, cp.amount_usd, cp.payment_method FROM credit_payments cp JOIN sales s ON cp.sale_id = s.id WHERE cp.payment_date >= $1 AND s.status != 'ANULADO' AND s.register_id = $2 AND s.empresa_id = $3`, [shift.opened_at, registerId, empresaId]);
 
         const sys = processPaymentTotals(salesRes.rows, creditsRes.rows, globalRate);
