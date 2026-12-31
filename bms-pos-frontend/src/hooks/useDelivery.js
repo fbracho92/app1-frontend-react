@@ -40,7 +40,42 @@ export const useDelivery = (onGlobalUpdate) => {
         }
     }, []);
 
+    const STATUS_LABELS = {
+        PENDIENTE: 'Por Preparar',
+        EN_RUTA: 'En Camino',
+        ENTREGADO: 'Entregado',
+        DEVUELTO: 'Devuelto',
+        CANCELADO: 'Cancelado'
+    };
+
     const changeStatus = async (saleId, newStatus) => {
+        if (!saleId || !newStatus) return;
+
+        // Confirmación explícita para acciones reversibles/sensibles (Devolver o Cancelar)
+        if (newStatus === 'DEVUELTO' || newStatus === 'CANCELADO') {
+            const isCancel = newStatus === 'CANCELADO';
+            const confirm = await Swal.fire({
+                title: isCancel ? '¿Cancelar este despacho?' : '¿Marcar pedido como devuelto?',
+                text: isCancel
+                    ? 'El pedido saldrá de la ruta activa. Recuerda emitir la Nota de Crédito en Ventas si corresponde.'
+                    : 'El pedido quedará en Archivo Logístico como devuelto y podrás re-despacharlo luego.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: isCancel ? 'Sí, cancelar' : 'Sí, devolver',
+                cancelButtonText: 'Volver',
+                confirmButtonColor: isCancel ? '#e11d48' : '#d97706',
+                cancelButtonColor: '#0f172a',
+                buttonsStyling: false,
+                customClass: {
+                    popup: 'rounded-[2rem] p-6 shadow-2xl',
+                    actions: 'flex gap-3 w-full mt-5',
+                    confirmButton: `flex-1 ${isCancel ? 'bg-rose-600 hover:bg-rose-700' : 'bg-amber-600 hover:bg-amber-700'} text-white font-bold py-3 rounded-xl`,
+                    cancelButton: 'flex-1 bg-slate-100 text-slate-600 hover:bg-slate-200 font-bold py-3 rounded-xl'
+                }
+            });
+            if (!confirm.isConfirmed) return;
+        }
+
         try {
             // 🛡️ BLINDAJE UX: Loader nativo transparente (Glassmorphism)
             Swal.fire({ 
@@ -71,7 +106,7 @@ export const useDelivery = (onGlobalUpdate) => {
                 }
             }).fire({
                 icon: 'success', 
-                title: `Movido a ${newStatus.replace('_', ' ')}` 
+                title: `Movido a ${STATUS_LABELS[newStatus] || newStatus.replace('_', ' ')}` 
             });
 
         } catch (error) {

@@ -27,6 +27,7 @@ const DeliveryHistoryModal = ({ isOpen, onClose, historyData, printDeliveryGuide
     if (!isOpen) return null;
 
     // Métricas Puras (Totales sin filtrar para las píldoras superiores)
+    const countPendientes = historyData.filter(d => (d.delivery_info?.status || 'PENDIENTE') === 'PENDIENTE').length;
     const countEntregados = historyData.filter(d => d.delivery_info?.status === 'ENTREGADO').length;
     const countDevueltos = historyData.filter(d => d.delivery_info?.status === 'DEVUELTO').length;
     const countCancelados = historyData.filter(d => d.delivery_info?.status === 'CANCELADO').length;
@@ -78,7 +79,7 @@ const DeliveryHistoryModal = ({ isOpen, onClose, historyData, printDeliveryGuide
                             </h2>
                             <p className="text-slate-400 text-[10px] sm:text-xs font-bold tracking-widest uppercase mt-1 flex items-center gap-1.5">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                                Cumplimiento Providencia 0071
+                                Historial de entregas, devoluciones y cancelaciones
                             </p>
                         </div>
                         
@@ -92,20 +93,23 @@ const DeliveryHistoryModal = ({ isOpen, onClose, historyData, printDeliveryGuide
                         
                         {/* Fila 1: Píldoras y Buscador */}
                         <div className="flex flex-col lg:flex-row justify-between items-center gap-4">
-                            <div className="flex w-full lg:w-auto bg-slate-100 p-1 rounded-full overflow-x-auto no-scrollbar">
-                                <button onClick={() => setActiveFilter('TODOS')} className={`flex-1 lg:flex-none px-4 py-2 rounded-full text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap outline-none ${activeFilter === 'TODOS' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>Todos</button>
-                                <button onClick={() => setActiveFilter('ENTREGADO')} className={`flex-1 lg:flex-none px-4 py-2 rounded-full text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap outline-none flex items-center justify-center gap-1.5 ${activeFilter === 'ENTREGADO' ? 'bg-emerald-500 text-white shadow-sm' : 'text-slate-500 hover:text-emerald-600'}`}>
-                                    <span className="hidden sm:inline">✅</span> Entregados ({countEntregados})
+                            <div className="flex w-full lg:flex-1 min-w-0 bg-slate-100 p-1 rounded-full overflow-x-auto no-scrollbar">
+                                <button onClick={() => setActiveFilter('TODOS')} className={`flex-1 lg:flex-none px-3 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all whitespace-nowrap outline-none ${activeFilter === 'TODOS' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>Todos</button>
+                                <button onClick={() => setActiveFilter('PENDIENTE')} className={`flex-1 lg:flex-none px-3 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all whitespace-nowrap outline-none flex items-center justify-center gap-1 ${activeFilter === 'PENDIENTE' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-500 hover:text-amber-600'}`}>
+                                    <span className="hidden sm:inline">⏳</span> Pend. ({countPendientes})
                                 </button>
-                                <button onClick={() => setActiveFilter('DEVUELTO')} className={`flex-1 lg:flex-none px-4 py-2 rounded-full text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap outline-none flex items-center justify-center gap-1.5 ${activeFilter === 'DEVUELTO' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-500 hover:text-amber-600'}`}>
-                                    <span className="hidden sm:inline">🔄</span> Devueltos ({countDevueltos})
+                                <button onClick={() => setActiveFilter('ENTREGADO')} className={`flex-1 lg:flex-none px-3 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all whitespace-nowrap outline-none flex items-center justify-center gap-1 ${activeFilter === 'ENTREGADO' ? 'bg-emerald-500 text-white shadow-sm' : 'text-slate-500 hover:text-emerald-600'}`}>
+                                    <span className="hidden sm:inline">✅</span> Entreg. ({countEntregados})
                                 </button>
-                                <button onClick={() => setActiveFilter('CANCELADO')} className={`flex-1 lg:flex-none px-4 py-2 rounded-full text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap outline-none flex items-center justify-center gap-1.5 ${activeFilter === 'CANCELADO' ? 'bg-rose-500 text-white shadow-sm' : 'text-slate-500 hover:text-rose-600'}`}>
-                                    <span className="hidden sm:inline">🚫</span> Cancelados ({countCancelados})
+                                <button onClick={() => setActiveFilter('DEVUELTO')} className={`flex-1 lg:flex-none px-3 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all whitespace-nowrap outline-none flex items-center justify-center gap-1 ${activeFilter === 'DEVUELTO' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-500 hover:text-amber-600'}`}>
+                                    <span className="hidden sm:inline">🔄</span> Dev. ({countDevueltos})
+                                </button>
+                                <button onClick={() => setActiveFilter('CANCELADO')} className={`flex-1 lg:flex-none px-3 py-2 rounded-full text-[11px] font-black uppercase tracking-wider transition-all whitespace-nowrap outline-none flex items-center justify-center gap-1 ${activeFilter === 'CANCELADO' ? 'bg-rose-500 text-white shadow-sm' : 'text-slate-500 hover:text-rose-600'}`}>
+                                    <span className="hidden sm:inline">🚫</span> Canc. ({countCancelados})
                                 </button>
                             </div>
 
-                            <div className="relative w-full lg:w-80 group">
+                            <div className="relative w-full lg:w-64 shrink-0 group">
                                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-500 transition-colors">
                                     <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                                 </span>
@@ -164,11 +168,15 @@ const DeliveryHistoryModal = ({ isOpen, onClose, historyData, printDeliveryGuide
                                     
                                     const statusBadge = status === 'CANCELADO' 
                                         ? 'bg-rose-100 text-rose-700 border-rose-200' 
-                                        : status === 'DEVUELTO' 
+                                        : (status === 'DEVUELTO' || status === 'PENDIENTE')
                                         ? 'bg-amber-100 text-amber-700 border-amber-200' 
                                         : 'bg-emerald-100 text-emerald-700 border-emerald-200';
 
-                                    const sideBarColor = status === 'CANCELADO' ? 'bg-rose-500' : status === 'DEVUELTO' ? 'bg-amber-500' : 'bg-emerald-500';
+                                    const sideBarColor = status === 'CANCELADO'
+                                        ? 'bg-rose-500'
+                                        : (status === 'DEVUELTO' || status === 'PENDIENTE')
+                                        ? 'bg-amber-500'
+                                        : 'bg-emerald-500';
 
                                     return (
                                         <div key={i} className="flex flex-col bg-white border border-slate-100 rounded-3xl p-4 sm:p-5 hover:shadow-xl transition-all shadow-sm group relative overflow-hidden">
@@ -354,19 +362,19 @@ const KanbanCol = ({ title, emoji, items, color, bgHeader, onMove, nextStatus, p
                         {nextStatus === 'EN_RUTA' && printDeliveryGuide && (
                             <button 
                                 onClick={() => printDeliveryGuide(order)} 
-                                className="w-full py-2.5 text-[10px] font-black text-slate-600 bg-slate-50 hover:bg-slate-100 rounded-xl uppercase tracking-widest transition-colors flex justify-center items-center gap-1.5 outline-none"
+                                className="w-full py-2.5 text-[10px] font-black text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200/70 rounded-xl uppercase tracking-widest transition-colors flex justify-center items-center gap-1.5 outline-none"
                             >
                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-                                Imprimir Guía
+                                Guía de despacho
                             </button>
                         )}
 
                         {nextStatus && (
                             <button 
                                 onClick={() => onMove(order.sale_id, nextStatus)} 
-                                className="w-full py-3 text-[10px] font-black text-white bg-slate-800 hover:bg-black rounded-xl uppercase tracking-widest shadow-md hover:shadow-lg transition-all active:scale-95 outline-none"
+                                className="w-full py-3 text-[10px] font-black text-white bg-slate-800 hover:bg-black rounded-xl uppercase tracking-widest shadow-sm hover:shadow-md transition-all active:scale-95 outline-none"
                             >
-                                {nextStatus === 'EN_RUTA' ? 'Enviar a Ruta' : 'Marcar Entregado'}
+                                {nextStatus === 'EN_RUTA' ? 'Despachar pedido' : 'Confirmar entrega'}
                             </button>
                         )}
 
@@ -391,9 +399,14 @@ const KanbanCol = ({ title, emoji, items, color, bgHeader, onMove, nextStatus, p
             ))}
             
             {items.length === 0 && (
-                <div className="h-full flex flex-col items-center justify-center p-6 text-center opacity-40 min-h-[200px]">
+                <div className="h-full flex flex-col items-center justify-center p-6 text-center opacity-60 min-h-[200px]">
                     <span className="text-4xl mb-2 grayscale">📭</span>
-                    <p className="font-black text-xs uppercase tracking-widest text-slate-500">Columna Vacía</p>
+                    <p className="font-black text-xs uppercase tracking-widest text-slate-500">Sin pedidos en esta etapa</p>
+                    <p className="text-[11px] text-slate-400 mt-1 max-w-[220px]">
+                        {nextStatus === 'ENTREGADO'
+                            ? 'Cuando despaches un pedido desde Por Preparar, aparecerá aquí.'
+                            : 'Los nuevos pedidos con envío se listarán automáticamente.'}
+                    </p>
                 </div>
             )}
         </div>
@@ -447,7 +460,7 @@ export const DeliveryView = ({ deliveries, fetchDeliveries, changeStatus, printD
                         Despachos
                     </h2>
                     <p className="text-[10px] sm:text-xs text-slate-400 font-bold uppercase tracking-widest mt-1">
-                        Logística de Última Milla
+                        Paso 1: Prepara el pedido → Paso 2: Despáchalo → Paso 3: Confirma la entrega
                     </p>
                 </div>
                 
@@ -480,7 +493,7 @@ export const DeliveryView = ({ deliveries, fetchDeliveries, changeStatus, printD
             {/* Tablero Kanban */}
             <div className="flex-1 flex gap-4 sm:gap-6 overflow-x-auto overflow-y-hidden custom-scrollbar pb-2 snap-x snap-mandatory items-stretch h-full px-2">
                 <KanbanCol 
-                    title="Preparando" 
+                    title="1. Por Preparar" 
                     emoji="📦" 
                     color="text-amber-600" 
                     bgHeader="bg-amber-100/50" 
@@ -490,7 +503,7 @@ export const DeliveryView = ({ deliveries, fetchDeliveries, changeStatus, printD
                     printDeliveryGuide={printDeliveryGuide}
                 />
                 <KanbanCol 
-                    title="En Ruta" 
+                    title="2. En Camino" 
                     emoji="🛵" 
                     color="text-blue-600" 
                     bgHeader="bg-blue-100/50" 
