@@ -369,6 +369,30 @@ function MainApp({ user, handleLogout }) {
         fetchBatches,
         openMovementModal, handleMovementSubmit, viewKardexHistory, handleImageRead, handleProductFormChange, handleEmojiSelect, saveProduct
     } = useInventory(() => fetchData());
+
+    // Rebaje optimista de stock en pantalla (0 ms) al emitir ticket/factura
+    useEffect(() => {
+        const handleStockDecremented = (e) => {
+            const soldItems = e.detail || [];
+            if (!soldItems.length) return;
+
+            setProducts(prev => prev.map(prod => {
+                // Soporta tanto IDs simples como productos por kilo/UOM (ej: "15-UOM-0.350")
+                const match = soldItems.find(si => {
+                    const baseId = typeof si.id === 'string' && si.id.includes('-UOM-')
+                        ? si.id.split('-UOM-')[0]
+                        : si.id;
+                    return String(prod.id) === String(baseId);
+                });
+                if (!match) return prod;
+                const newStock = Math.max(0, (parseFloat(prod.stock) || 0) - match.qty);
+                return { ...prod, stock: Number(newStock.toFixed(3)) };
+            }));
+        };
+
+        window.addEventListener('bms:stock-decremented', handleStockDecremented);
+        return () => window.removeEventListener('bms:stock-decremented', handleStockDecremented);
+    }, [setProducts]);
     
     const { 
         allCustomers,

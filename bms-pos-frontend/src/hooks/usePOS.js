@@ -641,6 +641,12 @@ export const usePOS = ({ bcvRate, onRequireCashOpen, onGlobalUpdate, generateRec
             setIsFiscalInvoice(false); setGlobalDiscount({ type: 'NONE', value: 0 }); 
             setIsDelivery(false); setDeliveryInfo({ driver_id: '', driver_name: '', address: '', status: 'PENDIENTE' });
             setPendingChangeNote(''); // ?? LIMPIEZA DE VUELTO
+            // Rebaje instantáneo en pantalla (0 ms) antes de que termine el GET del servidor
+            const soldItems = cart
+                .filter(i => i && !i.is_service)
+                .map(i => ({ id: i.id, qty: parseFloat(i.quantity) || 1 }));
+            window.dispatchEvent(new CustomEvent('bms:stock-decremented', { detail: soldItems }));
+
             if (onGlobalUpdate) onGlobalUpdate();
             window.dispatchEvent(new CustomEvent('bms:sales-updated'));
         } catch (error) {
