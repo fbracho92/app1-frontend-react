@@ -171,9 +171,12 @@ function MainApp({ user, handleLogout }) {
         bcvRate, 
         addToCart: (item) => addToCartRef.current && addToCartRef.current(item), // 👈 Pasamos el puente en lugar de la variable directa
         onShiftClosed: () => {
-            if (view === 'ADVANCED_REPORTS' && typeof fetchClosingsHistory === 'function') {
+            setShowDailySalesModal(false);
+            fetchData();
+            if (typeof fetchClosingsHistory === 'function') {
                 fetchClosingsHistory();
             }
+            window.dispatchEvent(new CustomEvent('bms:shift-updated'));
         },
         dailySalesList // 🚀 NUEVO: Le pasamos las ventas del día para que audite con exactitud
     });

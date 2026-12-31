@@ -89,19 +89,25 @@ export const AdvancedReportsView = memo(({
      return true;
  });
 
-    // Auto-refresco en vivo al crear/anular ventas o al entrar a la pestaña SALES
+    // Auto-refresco en vivo: Ventas, Dashboard y Cierres (Historial de Auditoría)
     useEffect(() => {
         const handleSalesUpdated = () => {
             if (reportTab === 'SALES') {
                 fetchSalesDetail();
             } else if (reportTab === 'DASHBOARD') {
                 fetchAdvancedReport();
+            } else if (reportTab === 'CLOSINGS') {
+                fetchClosingsHistory();
             }
         };
 
         window.addEventListener('bms:sales-updated', handleSalesUpdated);
-        return () => window.removeEventListener('bms:sales-updated', handleSalesUpdated);
-    }, [reportTab, fetchSalesDetail, fetchAdvancedReport]);
+        window.addEventListener('bms:shift-updated', handleSalesUpdated);
+        return () => {
+            window.removeEventListener('bms:sales-updated', handleSalesUpdated);
+            window.removeEventListener('bms:shift-updated', handleSalesUpdated);
+        };
+    }, [reportTab, fetchSalesDetail, fetchAdvancedReport, fetchClosingsHistory]);
 
     return (
         /* --- VISTA: INTELIGENCIA DE NEGOCIOS (REDISEÑO PRO + DRILL DOWN + CIERRES) --- */

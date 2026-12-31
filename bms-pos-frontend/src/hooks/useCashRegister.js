@@ -150,6 +150,7 @@ export const useCashRegister = ({ bcvRate, addToCart, onShiftClosed, dailySalesL
                 if (typeof checkCashStatus === 'function') {
                     checkCashStatus();
                 }
+                window.dispatchEvent(new CustomEvent('bms:shift-updated'));
 
             } catch (err) {
                 if (err.response && err.response.data && err.response.data.error === 'CONFLICTO_TURNO_ABIERTO') {
@@ -548,6 +549,9 @@ export const useCashRegister = ({ bcvRate, addToCart, onShiftClosed, dailySalesL
 
                     setCashShift(null); 
                     setIsCashOpen(false);
+
+                    window.dispatchEvent(new CustomEvent('bms:shift-updated'));
+                    window.dispatchEvent(new CustomEvent('bms:sales-updated'));
 
                     Swal.fire({
                         title: '\u00A1Cierre Exitoso!',
