@@ -94,11 +94,13 @@ const getActiveDeliveries = async (empresaId) => {
         FROM sales s
         LEFT JOIN customers c ON s.customer_id = c.id
         -- 🛡️ BLINDAJE: Buscamos al motorizado por su ID o por su Nombre para garantizar que aparezca
-        LEFT JOIN delivery_drivers dd ON (
-            (s.delivery_info->>'driver_id' IS NOT NULL AND dd.id::text = s.delivery_info->>'driver_id')
-            OR 
-            (s.delivery_info->>'driver_name' IS NOT NULL AND dd.name = s.delivery_info->>'driver_name')
-        ) AND dd.empresa_id = s.empresa_id
+        LEFT JOIN delivery_drivers dd ON dd.empresa_id = s.empresa_id AND (
+            CASE
+                WHEN COALESCE(s.delivery_info->>'driver_id', '') ~ '^[0-9]+$'
+                    THEN dd.id = (s.delivery_info->>'driver_id')::int
+                ELSE dd.name = s.delivery_info->>'driver_name'
+            END
+        )
         WHERE s.is_delivery = true 
           AND (s.delivery_info->>'status' = 'PENDIENTE' OR s.delivery_info->>'status' = 'EN_RUTA')
           AND s.empresa_id = $1
@@ -119,32 +121,62 @@ const linkSaleToDelivery = async (saleId, deliveryInfo, empresaId) => {
     return res.rows[0];
 };
 
-// 4. ACTUALIZAR ESTADO (Blindaje de Trazabilidad JSONB)
+const ALLOWED_DELIVERY_STATUSES = ['PENDIENTE', 'EN_RUTA', 'ENTREGADO', 'DEVUELTO', 'CANCELADO'];
+
+// 4. ACTUALIZAR ESTADO (Blindaje de Trazabilidad JSONB + Bloqueo Fiscal)
 // 🚨 SAAS: Validamos propiedad de la venta
 const updateDeliveryStatus = async (saleId, status, empresaId) => {
-    // 🛡️ BLINDAJE ADICIONAL: Si el estatus es ENTREGADO, también podemos actualizar 
-    // el estatus principal de la venta si tu lógica de negocio lo requiere, 
-    // manteniendo intacto el JSONB de delivery_info.
+    const normalizedStatus = String(status || '').toUpperCase().trim();
+    if (!ALLOWED_DELIVERY_STATUSES.includes(normalizedStatus)) {
+        throw new Error(`Estado de despacho no válido: ${status}`);
+    }
+
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
 
-        // 1. Actualizamos el JSONB de delivery_info con el nuevo estatus (ej: 'ENTREGADO', 'DEVUELTO', 'CANCELADO')
-        const res = await client.query(`
-            UPDATE sales
-            SET delivery_info = jsonb_set(
-                COALESCE(delivery_info, '{}'::jsonb), 
-                '{status}', 
-                $1::jsonb
-            ),
-            updated_at = CURRENT_TIMESTAMP
-            WHERE id = $2 AND empresa_id = $3 
-            RETURNING *
-        `, [JSON.stringify(status), saleId, empresaId]);
+        const currentRes = await client.query(
+            `SELECT id, status, delivery_info FROM sales WHERE id = $1 AND empresa_id = $2 FOR UPDATE`,
+            [saleId, empresaId]
+        );
 
-        if (res.rowCount === 0) {
+        if (currentRes.rowCount === 0) {
             throw new Error('Venta no encontrada o sin permisos en la empresa.');
         }
+
+        const currentSale = currentRes.rows[0];
+        const prevInfo = (currentSale.delivery_info && typeof currentSale.delivery_info === 'object')
+            ? currentSale.delivery_info
+            : {};
+        const prevStatus = String(prevInfo.status || 'PENDIENTE').toUpperCase();
+
+        // 🛡️ Bloqueo fiscal: no re-despachar ni reactivar ventas ya anuladas con Nota de Crédito
+        if (currentSale.status === 'ANULADO' && normalizedStatus !== 'CANCELADO') {
+            throw new Error('Esta venta está ANULADA (Nota de Crédito). No puede re-despacharse.');
+        }
+
+        const isRedispatch = prevStatus === 'DEVUELTO' && normalizedStatus === 'PENDIENTE';
+        const nextInfo = {
+            ...prevInfo,
+            status: normalizedStatus,
+            last_status_at: new Date().toISOString(),
+            ...(normalizedStatus === 'EN_RUTA' ? { dispatched_at: new Date().toISOString() } : {}),
+            ...(normalizedStatus === 'ENTREGADO' ? { delivered_at: new Date().toISOString() } : {}),
+            ...(normalizedStatus === 'DEVUELTO' ? { returned_at: new Date().toISOString() } : {}),
+            ...(normalizedStatus === 'CANCELADO' ? { cancelled_at: new Date().toISOString() } : {}),
+            ...(isRedispatch ? {
+                redispatched_at: new Date().toISOString(),
+                redispatch_count: (parseInt(prevInfo.redispatch_count, 10) || 0) + 1
+            } : {})
+        };
+
+        const res = await client.query(`
+            UPDATE sales
+            SET delivery_info = $1::jsonb,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = $2 AND empresa_id = $3
+            RETURNING *
+        `, [JSON.stringify(nextInfo), saleId, empresaId]);
 
         await client.query('COMMIT');
         return res.rows[0];
@@ -172,11 +204,13 @@ const getDeliveryHistory = async (empresaId, limit = 50) => {
                 WHERE si.sale_id = s.id) as items_comprados
         FROM sales s
         LEFT JOIN customers c ON s.customer_id = c.id
-        LEFT JOIN delivery_drivers dd ON (
-            (s.delivery_info->>'driver_id' IS NOT NULL AND dd.id::text = s.delivery_info->>'driver_id')
-            OR 
-            (s.delivery_info->>'driver_name' IS NOT NULL AND dd.name = s.delivery_info->>'driver_name')
-        ) AND dd.empresa_id = s.empresa_id
+        LEFT JOIN delivery_drivers dd ON dd.empresa_id = s.empresa_id AND (
+            CASE
+                WHEN COALESCE(s.delivery_info->>'driver_id', '') ~ '^[0-9]+$'
+                    THEN dd.id = (s.delivery_info->>'driver_id')::int
+                ELSE dd.name = s.delivery_info->>'driver_name'
+            END
+        )
         WHERE s.is_delivery = true 
           AND s.empresa_id = $1
         ORDER BY s.created_at DESC
