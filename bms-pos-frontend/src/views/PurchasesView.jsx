@@ -20,6 +20,7 @@ export const PurchasesView = memo(({
     showProviderModal, setShowProviderModal,
     setSearchTerm, debouncedSearchTerm,
     filteredPurchaseProducts,
+    duplicateInvoiceWarning,
     addToPurchaseCart, handleProcessPurchase, handleSaveProvider,
     
     // Utilidades globales
@@ -152,17 +153,28 @@ export const PurchasesView = memo(({
                         </button>
                     </div>
 
-                    <Input
-                        label="Nro Factura"
-                        placeholder="Ej: 0000458"
-                        maxLength={10}
-                        value={purchaseForm?.invoice_number || ''}
-                        onChange={e => {
-                            const val = e.target.value.replace(/\D/g, '');
-                            setPurchaseForm({ ...purchaseForm, invoice_number: val });
-                        }}
-                        className="!rounded-xl shadow-sm border-slate-200 focus:!ring-slate-300"
-                    />
+                    <div className="flex flex-col">
+                        <Input
+                            label="Nro Factura"
+                            placeholder="Ej: 0000458"
+                            maxLength={10}
+                            value={purchaseForm?.invoice_number || ''}
+                            onChange={e => {
+                                const val = e.target.value.replace(/\D/g, '');
+                                setPurchaseForm({ ...purchaseForm, invoice_number: val });
+                            }}
+                            className={`!rounded-xl shadow-sm focus:!ring-slate-300 ${
+                                duplicateInvoiceWarning
+                                    ? 'border-rose-400 bg-rose-50/40'
+                                    : 'border-slate-200'
+                            }`}
+                        />
+                        {duplicateInvoiceWarning && (
+                            <span className="text-[10px] font-bold text-rose-600 mt-1 px-1">
+                                ⚠️ {duplicateInvoiceWarning}
+                            </span>
+                        )}
+                    </div>
 
                     <Input
                         label="Nro Control"

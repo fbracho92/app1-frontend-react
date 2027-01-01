@@ -530,6 +530,7 @@ useEffect(() => {
      providers, setProviders, purchaseCart, setPurchaseCart,
      purchaseForm, setPurchaseForm, providerFilter, setProviderFilter,
      showProviderModal, setShowProviderModal, filteredPurchaseProducts,
+     duplicateInvoiceWarning,
      fetchProviders, handleSaveProvider, addToPurchaseCart, handleProcessPurchase
  } = usePurchases({ bcvRate, products, onGlobalUpdate: () => fetchData() });
 
@@ -1541,6 +1542,7 @@ useEffect(() => {
                     setSearchTerm={setSearchTerm}
                     debouncedSearchTerm={debouncedSearchTerm}
                     filteredPurchaseProducts={filteredPurchaseProducts}
+                    duplicateInvoiceWarning={duplicateInvoiceWarning}
                     addToPurchaseCart={addToPurchaseCart}
                     handleProcessPurchase={handleProcessPurchase}
                     handleSaveProvider={handleSaveProvider}

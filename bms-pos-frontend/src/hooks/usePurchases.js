@@ -18,6 +18,8 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
     });
     
     const [providerFilter, setProviderFilter] = useState('');
+    const [purchasesHistory, setPurchasesHistory] = useState([]);
+    const [duplicateInvoiceWarning, setDuplicateInvoiceWarning] = useState('');
     
     // --- ESTADOS PARA MODAL DE PROVEEDOR (NUEVO) ---
     const [showProviderModal, setShowProviderModal] = useState(false);
@@ -43,16 +45,40 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
         return filtered.slice(0, 50);
     }, [products, debouncedSearchTerm]);
     
-    // Cargar proveedores
+    // Cargar proveedores e historial de compras para validación preventiva en vivo
     const fetchProviders = async () => {
         try {
-            // CORRECCIÓN: Usar `${API_URL}/providers` en lugar de `${API_URL}/api/providers`
-            const res = await ProviderService.getAll();
-            setProviders(res.data);
+            const [provRes, purchRes] = await Promise.all([
+                ProviderService.getAll(),
+                PurchaseService.getAll().catch(() => ({ data: [] }))
+            ]);
+            setProviders(provRes.data || []);
+            setPurchasesHistory(Array.isArray(purchRes?.data) ? purchRes.data : []);
         } catch (error) {
             console.error("Error cargando proveedores:", error);
         }
     };
+
+    useEffect(() => {
+        const providerId = String(purchaseForm?.provider_id || '').trim();
+        const invoiceNum = String(purchaseForm?.invoice_number || '').trim();
+        if (!providerId || !invoiceNum) {
+            setDuplicateInvoiceWarning('');
+            return;
+        }
+
+        const exists = purchasesHistory.some(
+            (p) =>
+                String(p?.provider_id || '') === providerId &&
+                String(p?.invoice_number || '').trim() === invoiceNum
+        );
+
+        setDuplicateInvoiceWarning(
+            exists
+                ? 'Ya existe una compra registrada con ese número de factura para este proveedor.'
+                : ''
+        );
+    }, [purchaseForm?.provider_id, purchaseForm?.invoice_number, purchasesHistory]);
     
     // --- FUNCIÓN GUARDAR PROVEEDOR (SENIAT COMPLIANT) ---
     const handleSaveProvider = async (formData) => {
@@ -117,6 +143,10 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
             return Swal.fire('Error', 'Faltan datos de factura o productos', 'error');
         }
 
+        if (duplicateInvoiceWarning) {
+            return Swal.fire('Factura duplicada', duplicateInvoiceWarning, 'warning');
+        }
+
         try {
             const rate = Number(bcvRate) || 0;
             const totalUsdCalc = purchaseCart.reduce(
@@ -168,9 +198,8 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
             setPurchaseCart([]);
             setPurchaseForm({ ...purchaseForm, invoice_number: '', control_number: '' });
 
-            // 2. CORRECCIÓN DE FUNCIÓN:
-            // Cambiamos 'fetchProducts()' (que no existe) por la recarga global
-            // Esto recargará tus productos y el stock nuevo inmediatamente.
+            // 2. Refrescar historial local de compras y recarga global
+            await fetchProviders();
             if (onGlobalUpdate) onGlobalUpdate();
 
         } catch (error) {
@@ -189,6 +218,7 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
         providerFilter, setProviderFilter,
         showProviderModal, setShowProviderModal,
         filteredPurchaseProducts,
+        duplicateInvoiceWarning,
         fetchProviders, handleSaveProvider,
         addToPurchaseCart, handleProcessPurchase
     };
