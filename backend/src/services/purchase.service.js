@@ -7,47 +7,113 @@ const createPurchase = async (data, empresaId) => {
     try {
         await client.query('BEGIN'); // Iniciar Transacción
 
-        const { 
-            provider_id, invoice_number, control_number, 
-            purchase_date, items, exchange_rate 
+        const {
+            provider_id,
+            invoice_number,
+            control_number,
+            purchase_date,
+            items,
+            exchange_rate,
+            bcv_rate_snapshot,
+            document_type,
+            affected_invoice_number,
+            retention_number,
+            retention_date,
+            retention_percent,
+            iva_retained_ves
         } = data;
 
-        // Validaciones básicas preservadas
         if (!items || items.length === 0) throw new Error("La compra no tiene ítems");
 
-        // 🛡️ BLINDAJE SAAS: Verificar que el proveedor exista y pertenezca a la empresa
-        const providerCheck = await client.query('SELECT id FROM providers WHERE id = $1 AND empresa_id = $2', [provider_id, empresaId]);
-        if (providerCheck.rows.length === 0) throw new Error("Proveedor no válido o no pertenece a su empresa");
+        const providerCheck = await client.query(
+            'SELECT id FROM providers WHERE id = $1 AND empresa_id = $2',
+            [provider_id, empresaId]
+        );
+        if (providerCheck.rows.length === 0) {
+            throw new Error("Proveedor no válido o no pertenece a su empresa");
+        }
 
-        // 1. Calcular totales con precisión decimal (Mismo cálculo que tu original)
+        const rateSnapshot = Number(bcv_rate_snapshot ?? exchange_rate ?? 0) || 0;
+        const docType = String(document_type || 'FACTURA').toUpperCase().trim();
+        const retPct = Number(retention_percent || 0) || 0;
+        const retVes = Number(iva_retained_ves || 0) || 0;
+
         let totalUsd = 0;
-        let totalBs = 0;
+        let subtotalExemptUsd = 0;
+        let baseTaxableUsd = 0;
+        let ivaUsd = 0;
 
-        items.forEach(item => {
-            totalUsd += (parseFloat(item.cost_usd) * parseFloat(item.quantity));
-            totalBs += (parseFloat(item.cost_bs) * parseFloat(item.quantity));
-        });
+        const enrichedItems = [];
+        for (const item of items) {
+            const qty = parseFloat(item.quantity) || 0;
+            const costUsd = parseFloat(item.cost_usd) || 0;
+            if (qty <= 0 || costUsd < 0) throw new Error("Cantidad o costo inválido en la compra");
 
-        // 2. Insertar Cabecera de Compra
-        // 🚨 SAAS: Inyectamos el empresa_id ($8)
+            const prodRes = await client.query(
+                'SELECT id, is_taxable FROM products WHERE id = $1 AND empresa_id = $2',
+                [item.product_id, empresaId]
+            );
+            if (prodRes.rows.length === 0) {
+                throw new Error(`El producto con ID ${item.product_id} no pertenece a su empresa.`);
+            }
+
+            const lineUsd = qty * costUsd;
+            const isTaxable = prodRes.rows[0].is_taxable === true;
+            totalUsd += lineUsd;
+            if (isTaxable) {
+                baseTaxableUsd += lineUsd;
+                ivaUsd += lineUsd * 0.16;
+            } else {
+                subtotalExemptUsd += lineUsd;
+            }
+
+            const costBs = rateSnapshot > 0
+                ? Number((costUsd * rateSnapshot).toFixed(4))
+                : (parseFloat(item.cost_bs) || 0);
+
+            enrichedItems.push({ ...item, qty, costUsd, costBs });
+        }
+
+        const totalBs = rateSnapshot > 0
+            ? Number((totalUsd * rateSnapshot).toFixed(2))
+            : Number(enrichedItems.reduce((a, i) => a + (i.costBs * i.qty), 0).toFixed(2));
+        const subtotalExemptVes = Number((subtotalExemptUsd * rateSnapshot).toFixed(2));
+        const baseTaxableVes = Number((baseTaxableUsd * rateSnapshot).toFixed(2));
+        const ivaVes = Number((ivaUsd * rateSnapshot).toFixed(2));
+
         const purchaseRes = await client.query(`
-            INSERT INTO purchases 
-            (provider_id, invoice_number, control_number, purchase_date, total_amount_usd, total_amount_bs, exchange_rate, empresa_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            INSERT INTO purchases
+            (
+                provider_id, invoice_number, control_number, purchase_date,
+                total_amount_usd, total_amount_bs, exchange_rate, empresa_id,
+                document_type, affected_invoice_number, bcv_rate_snapshot,
+                subtotal_exempt_usd, base_taxable_usd, iva_usd, total_ves,
+                subtotal_exempt_ves, base_taxable_ves, iva_ves,
+                retention_number, retention_date, retention_percent, iva_retained_ves
+            )
+            VALUES (
+                $1, $2, $3, $4,
+                $5, $6, $7, $8,
+                $9, $10, $11,
+                $12, $13, $14, $15,
+                $16, $17, $18,
+                $19, $20, $21, $22
+            )
             RETURNING id
-        `, [provider_id, invoice_number, control_number, purchase_date, totalUsd.toFixed(2), totalBs.toFixed(2), exchange_rate, empresaId]);
+        `, [
+            provider_id, invoice_number, control_number, purchase_date,
+            totalUsd.toFixed(2), totalBs.toFixed(2), rateSnapshot, empresaId,
+            docType, affected_invoice_number || null, rateSnapshot,
+            subtotalExemptUsd.toFixed(2), baseTaxableUsd.toFixed(2), ivaUsd.toFixed(2), totalBs.toFixed(2),
+            subtotalExemptVes.toFixed(2), baseTaxableVes.toFixed(2), ivaVes.toFixed(2),
+            retention_number || null, retention_date || null, retPct, retVes
+        ]);
 
         const purchaseId = purchaseRes.rows[0].id;
 
         // 3. Procesar cada ítem con Blindaje Senior (Optimizado para FEFO)
-        for (const item of items) {
-            const qty = parseFloat(item.quantity);
-            const costUsd = parseFloat(item.cost_usd);
-            const costBs = parseFloat(item.cost_bs);
-
-            // 🛡️ BLINDAJE SAAS: Verificar que el producto pertenece a la empresa
-            const prodCheck = await client.query('SELECT id FROM products WHERE id = $1 AND empresa_id = $2', [item.product_id, empresaId]);
-            if (prodCheck.rows.length === 0) throw new Error(`El producto con ID ${item.product_id} no pertenece a su empresa.`);
+        for (const item of enrichedItems) {
+            const { qty, costUsd, costBs } = item;
 
             // A. Insertar Detalle
             // 🚨 SAAS: Inyectamos el empresa_id ($6)

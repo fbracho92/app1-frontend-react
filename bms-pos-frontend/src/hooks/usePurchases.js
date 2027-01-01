@@ -118,18 +118,32 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
         }
 
         try {
-            // Preparamos los datos para enviar
+            const rate = Number(bcvRate) || 0;
+            const totalUsdCalc = purchaseCart.reduce(
+                (acc, item) => acc + ((parseFloat(item.quantity) || 0) * (parseFloat(item.cost_usd) || 0)),
+                0
+            );
+            const totalVesCalc = rate > 0 ? totalUsdCalc * rate : 0;
+
             const payload = {
                 provider_id: purchaseForm.provider_id,
                 invoice_number: purchaseForm.invoice_number,
                 control_number: purchaseForm.control_number,
                 purchase_date: purchaseForm.date,
-                exchange_rate: bcvRate,
+                document_type: purchaseForm.document_type || 'FACTURA',
+                affected_invoice_number: purchaseForm.affected_invoice_number || null,
+                exchange_rate: rate,
+                bcv_rate_snapshot: rate,
+                total_ves: Number(totalVesCalc.toFixed(2)),
+                retention_number: purchaseForm.retention_number || null,
+                retention_date: purchaseForm.retention_date || null,
+                retention_percent: Number(purchaseForm.retention_percent || 0),
+                iva_retained_ves: Number(purchaseForm.iva_retained_ves || 0),
                 items: purchaseCart.map(item => ({
                     product_id: item.id,
                     quantity: item.quantity,
                     cost_usd: item.cost_usd,
-                    cost_bs: (item.cost_usd * bcvRate).toFixed(2)
+                    cost_bs: Number(((parseFloat(item.cost_usd) || 0) * rate).toFixed(4))
                 }))
             };
 
