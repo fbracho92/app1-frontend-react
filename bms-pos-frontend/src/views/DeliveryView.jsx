@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Button from '../components/ui/Button';
 
@@ -200,6 +200,11 @@ const DeliveryHistoryModal = ({ isOpen, onClose, historyData, printDeliveryGuide
                                                     <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                                                     <span className="text-xs font-bold truncate">{order.delivery_info?.driver_name || 'Desconocido'}</span>
                                                 </div>
+                                                {Array.isArray(order.delivery_info?.reassign_history) && order.delivery_info.reassign_history.length > 0 && (
+                                                    <p className="text-[9px] font-bold text-indigo-600 mt-1.5 truncate" title={order.delivery_info.reassign_history[order.delivery_info.reassign_history.length - 1].reason}>
+                                                        Reasignado ({order.delivery_info.reassign_history.length}x): {order.delivery_info.reassign_history[order.delivery_info.reassign_history.length - 1].from_driver_name} → {order.delivery_info.reassign_history[order.delivery_info.reassign_history.length - 1].to_driver_name}
+                                                    </p>
+                                                )}
                                             </div>
 
                                             <div className="flex justify-between items-center pt-2 mb-4 border-t border-slate-50 pl-2">
@@ -424,13 +429,16 @@ const KanbanCol = ({ title, emoji, items, color, bgHeader, onMove, onReassign, n
 );
 
 // 🚀 3. VISTA PRINCIPAL (Con Fetch Asíncrono al Endpoint Dedicado)
-export const DeliveryView = ({ deliveries, fetchDeliveries, changeStatus, reassignDriver, printDeliveryGuide, printDailyManifest, fetchDeliveryHistory }) => {
+export const DeliveryView = ({ deliveries, fetchDeliveries, fetchDrivers, changeStatus, reassignDriver, printDeliveryGuide, printDailyManifest, fetchDeliveryHistory }) => {
     
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);
     const [historyData, setHistoryData] = useState([]);
     const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
-    useEffect(() => { fetchDeliveries(); }, [fetchDeliveries]);
+    useEffect(() => {
+        fetchDeliveries();
+        if (typeof fetchDrivers === 'function') fetchDrivers();
+    }, [fetchDeliveries, fetchDrivers]);
 
     const pendientes = deliveries.filter(d => d.delivery_info?.status === 'PENDIENTE');
     const enRuta = deliveries.filter(d => d.delivery_info?.status === 'EN_RUTA');

@@ -128,14 +128,24 @@ export const useDelivery = (onGlobalUpdate) => {
         const saleId = order?.sale_id || order?.id;
         if (!saleId) return;
 
-        let activeDrivers = (drivers || []).filter(d => String(d.status || 'ACTIVO').toUpperCase() === 'ACTIVO');
-        if (activeDrivers.length === 0) {
-            try {
-                const res = await DeliveryService.getDrivers();
-                activeDrivers = (res.data || []).filter(d => String(d.status || 'ACTIVO').toUpperCase() === 'ACTIVO');
-            } catch (e) {
-                console.error('Error cargando motorizados activos:', e);
-            }
+        if (String(order?.sale_status || '').toUpperCase() === 'ANULADO') {
+            return Swal.fire({
+                icon: 'warning',
+                title: 'Venta anulada',
+                text: 'No se puede reasignar transporte a un ticket ANULADO (Nota de Crédito).',
+                customClass: { popup: 'rounded-[2rem]' }
+            });
+        }
+
+        let activeDrivers = [];
+        try {
+            const res = await DeliveryService.getDrivers();
+            const freshDrivers = res.data || [];
+            setDrivers(freshDrivers);
+            activeDrivers = freshDrivers.filter(d => String(d.status || 'ACTIVO').toUpperCase() === 'ACTIVO');
+        } catch (e) {
+            console.error('Error cargando motorizados activos:', e);
+            activeDrivers = (drivers || []).filter(d => String(d.status || 'ACTIVO').toUpperCase() === 'ACTIVO');
         }
 
         const currentDriverId = String(order?.delivery_info?.driver_id || '');

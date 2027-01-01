@@ -1557,6 +1557,7 @@ useEffect(() => {
                 <DeliveryView
                     deliveries={deliveries}
                     fetchDeliveries={fetchDeliveries}
+                    fetchDrivers={fetchDrivers}
                     changeStatus={changeStatus}
                     reassignDriver={reassignDriver}
                     printDeliveryGuide={printDeliveryGuide}

@@ -260,7 +260,7 @@ const reassignDriver = async (saleId, driverId, empresaId, reason = '') => {
 
         const sale = saleRes.rows[0];
         if (sale.status === 'ANULADO') {
-            const err = new Error('No se puede reasignar motorizado a una venta ANULADA.');
+            const err = new Error('No se puede reasignar motorizado a una venta ANULADA (Nota de Crédito).');
             err.status = 409;
             throw err;
         }
