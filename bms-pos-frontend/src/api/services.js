@@ -34,6 +34,7 @@ export const ProviderService = {
 };
 
 export const PurchaseService = {
+    getAll: () => apiClient.get('/purchases'),
     create: (data) => apiClient.post('/purchases', data),
 };
 

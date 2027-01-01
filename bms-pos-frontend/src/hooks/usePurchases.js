@@ -75,17 +75,19 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
 
     useEffect(() => {
         const providerId = String(purchaseForm?.provider_id || '').trim();
-        const invoiceNum = String(purchaseForm?.invoice_number || '').trim();
-        if (!providerId || !invoiceNum) {
+        const rawInvoice = String(purchaseForm?.invoice_number || '').trim();
+        const invoiceNum = rawInvoice.replace(/^0+/, '') || '0';
+        if (!providerId || !rawInvoice) {
             setDuplicateInvoiceWarning('');
             return;
         }
 
-        const exists = purchasesHistory.some(
-            (p) =>
-                String(p?.provider_id || '') === providerId &&
-                String(p?.invoice_number || '').trim() === invoiceNum
-        );
+        const exists = purchasesHistory.some((p) => {
+            const pProv = String(p?.provider_id ?? p?.providerId ?? '').trim();
+            const pInvRaw = String(p?.invoice_number ?? p?.invoiceNumber ?? '').trim();
+            const pInvNorm = pInvRaw.replace(/^0+/, '') || '0';
+            return pProv === providerId && (pInvRaw === rawInvoice || pInvNorm === invoiceNum);
+        });
 
         setDuplicateInvoiceWarning(
             exists
