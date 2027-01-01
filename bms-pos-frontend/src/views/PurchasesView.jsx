@@ -367,8 +367,14 @@ export const PurchasesView = memo(({
                         
                         <Button 
                             variant="primary" 
-                            onClick={handleProcessPurchase} 
-                            className="w-full mt-5 text-sm md:text-base !bg-white !text-slate-900 hover:!bg-slate-100 !rounded-xl font-black uppercase tracking-widest shadow-md active:scale-95 transition-all outline-none border-0"
+                            onClick={handleProcessPurchase}
+                            disabled={
+                                !purchaseCart?.length ||
+                                !purchaseForm?.provider_id ||
+                                !String(purchaseForm?.invoice_number || '').trim() ||
+                                Boolean(duplicateInvoiceWarning)
+                            }
+                            className="w-full mt-5 text-sm md:text-base !bg-white !text-slate-900 hover:!bg-slate-100 !rounded-xl font-black uppercase tracking-widest shadow-md active:scale-95 transition-all outline-none border-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
                         >
                             PROCESAR RECEPCIÓN
                         </Button>
