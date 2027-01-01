@@ -34,6 +34,8 @@ export const AdvancedReportsView = memo(({
     downloadCSV,
     printSalesBookPDF,
 	exportSalesBookExcel,
+    printPurchaseBookPDF,
+    exportPurchaseBookExcel,
     printLegalDebtReport,
     printInventoryAuditPDF,
     printPhysicalCountReport,
@@ -994,6 +996,37 @@ export const AdvancedReportsView = memo(({
                        </div>
                         </div>
 
+                        {/* TARJETA 1B: LIBRO DE COMPRAS */}
+                        <div className="bg-slate-50 p-6 rounded-3xl border border-slate-200 w-full hover:shadow-lg transition-all">
+                            <div className="flex items-center gap-4 mb-4">
+                                <div className="bg-indigo-600 text-white p-3 rounded-2xl text-2xl">📙</div>
+                                <div>
+                                    <h4 className="font-bold text-lg text-slate-800">Libro de Compras</h4>
+                                    <p className="text-xs text-slate-500">Registro Auxiliar (NC / ND / Ret. IVA)</p>
+                                </div>
+                            </div>
+
+                            <div className="space-y-4 mb-4">
+                                <div className="flex flex-col gap-2 bg-white p-3 rounded-xl border border-slate-200">
+                                    <span className="text-[10px] font-bold text-slate-400">PERÍODO:</span>
+                                    <div className="flex items-center justify-between">
+                                        <input type="date" value={reportDateRange.start} onChange={(e) => setReportDateRange({ ...reportDateRange, start: e.target.value })} className="outline-none text-xs font-bold text-slate-700 bg-transparent" />
+                                        <span className="text-slate-300">➜</span>
+                                        <input type="date" value={reportDateRange.end} onChange={(e) => setReportDateRange({ ...reportDateRange, end: e.target.value })} className="outline-none text-xs font-bold text-slate-700 bg-transparent" />
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div className="flex flex-col gap-2 mt-auto">
+                                <button onClick={printPurchaseBookPDF} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl shadow-lg shadow-indigo-200 active:scale-95 transition-all">
+                                    📙 Descargar Compras PDF
+                                </button>
+                                <button onClick={exportPurchaseBookExcel} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl shadow-md shadow-emerald-100 active:scale-95 transition-all text-sm">
+                                    📊 Exportar Compras Excel (.xls)
+                                </button>
+                            </div>
+                        </div>
+
                         {/* TARJETA 2: ESTADO DE CUENTA */}
                         <div className="bg-slate-50 p-6 rounded-3xl border border-slate-200 w-full hover:shadow-lg transition-all flex flex-col h-full">
                             <div className="flex items-center gap-4 mb-4">
@@ -1793,6 +1826,11 @@ export const AdvancedReportsView = memo(({
                                 {/* VISTA 2: HISTORIAL (TIMELINE) */}
                                 {auditTab === 'HISTORY' && (
                                     <div className="animate-fade-in pb-16 md:pb-10">
+                                        {kardexHistory.length > 0 && Math.abs(parseFloat(selectedAuditProduct.stock || 0) - parseFloat(kardexHistory[0].new_stock || 0)) > 0.001 && (
+                                            <div className="mb-4 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
+                                                ⚠️ Desfase histórico detectado: Sistema ({selectedAuditProduct.stock}) vs último saldo Kardex ({kardexHistory[0].new_stock}). Se recomienda emitir Acta de Conciliación (Art. 177 ISLR).
+                                            </div>
+                                        )}
                                         {kardexHistory.length === 0 ? (
                                             <div className="h-40 md:h-64 flex flex-col items-center justify-center text-slate-300 border-2 border-dashed border-slate-100 rounded-3xl mt-4">
                                                 <span className="text-3xl md:text-5xl mb-2 opacity-50">📜</span>

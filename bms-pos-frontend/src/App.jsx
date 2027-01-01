@@ -1063,6 +1063,20 @@ useEffect(() => {
     user?.identity || tenantBrand,
     bcvRate
 );
+
+    const printPurchaseBookPDF = () => DocGen.printPurchaseBookPDF(
+        reportDateRange,
+        ReportService,
+        user?.identity || tenantBrand,
+        bcvRate
+    );
+
+    const exportPurchaseBookExcel = () => DocGen.exportPurchaseBookExcel(
+        reportDateRange,
+        ReportService,
+        user?.identity || tenantBrand,
+        bcvRate
+    );
     
     const downloadCSV = (data, fileName) => DocGen.downloadCSV(data, fileName, bcvRate);
     
@@ -1603,6 +1617,8 @@ useEffect(() => {
                     downloadCSV={downloadCSV}
                     printSalesBookPDF={printSalesBookPDF}
 					exportSalesBookExcel={exportSalesBookExcel}
+                    printPurchaseBookPDF={printPurchaseBookPDF}
+                    exportPurchaseBookExcel={exportPurchaseBookExcel}
                     printLegalDebtReport={printLegalDebtReport}
                     printInventoryAuditPDF={printInventoryAuditPDF}
                     printPhysicalCountReport={printPhysicalCountReport}
