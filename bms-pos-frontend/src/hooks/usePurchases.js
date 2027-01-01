@@ -48,14 +48,28 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
     // Cargar proveedores e historial de compras para validación preventiva en vivo
     const fetchProviders = async () => {
         try {
-            const [provRes, purchRes] = await Promise.all([
-                ProviderService.getAll(),
-                PurchaseService.getAll().catch(() => ({ data: [] }))
-            ]);
-            setProviders(provRes.data || []);
-            setPurchasesHistory(Array.isArray(purchRes?.data) ? purchRes.data : []);
+            const provRes = await ProviderService.getAll();
+            setProviders(Array.isArray(provRes?.data) ? provRes.data : []);
         } catch (error) {
             console.error("Error cargando proveedores:", error);
+            setProviders([]);
+        }
+
+        try {
+            const getPurchasesFn =
+                PurchaseService?.getAll ||
+                PurchaseService?.getHistory ||
+                PurchaseService?.list;
+
+            if (typeof getPurchasesFn === 'function') {
+                const purchRes = await getPurchasesFn.call(PurchaseService);
+                setPurchasesHistory(Array.isArray(purchRes?.data) ? purchRes.data : []);
+            } else {
+                setPurchasesHistory([]);
+            }
+        } catch (error) {
+            console.warn("Historial de compras no disponible para pre-chequeo:", error);
+            setPurchasesHistory([]);
         }
     };
 
