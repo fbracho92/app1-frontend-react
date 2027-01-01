@@ -1030,50 +1030,70 @@ export const exportSalesBookExcel = async (reportDateRange, ReportService, ident
     }
 };
 
-// --- LIBRO DE COMPRAS SENIAT (PDF + EXCEL) ---
+// --- LIBRO DE COMPRAS SENIAT (NORMALIZACIÓN CONTABLE UX PRO) ---
+const normalizeRif = (rif) => {
+    const clean = sanitizePDF(rif || 'S/R').replace(/\s+/g, '');
+    const m = clean.match(/^([VEJGCP])[-]?(\d+)[-]?(\d?)$/i);
+    if (!m) return clean || 'S/R';
+    return m[3] ? `${m[1].toUpperCase()}-${m[2]}-${m[3]}` : `${m[1].toUpperCase()}-${m[2]}`;
+};
+
+const round2 = (val) => Number((Number(val) || 0).toFixed(2));
+
 const buildPurchaseBookDataset = (purchases = []) => {
     const totals = {
         exento: 0,
-        base: 0,
-        iva: 0,
+        base16: 0,
+        iva16: 0,
         total: 0,
         ivaRetenido: 0
     };
 
-    const rows = purchases.map((p) => {
-        const docType = String(p.document_type || 'FACTURA').toUpperCase();
+    const rows = (Array.isArray(purchases) ? purchases : []).map((p) => {
+        const docType = String(p.document_type || 'FACTURA').toUpperCase().trim();
         const isNC = docType === 'NOTA_CREDITO';
-        const exentoBs = Number(p.subtotal_exempt_ves || 0);
-        const baseBs = Number(p.base_taxable_ves || 0);
-        const ivaBs = Number(p.iva_ves || 0);
-        const totalBs = Number(p.total_ves ?? p.total_amount_bs ?? (exentoBs + baseBs + ivaBs));
-        const retBs = Number(p.iva_retained_ves || 0);
+        const isND = docType === 'NOTA_DEBITO';
+        const tipoCode = isNC ? '03-NC' : (isND ? '02-ND' : '01-Reg');
 
-        totals.exento += exentoBs;
-        totals.base += baseBs;
-        totals.iva += ivaBs;
-        totals.total += totalBs;
-        totals.ivaRetenido += retBs;
+        const exentoBs = round2(p.subtotal_exempt_ves || 0);
+        const baseBs = round2(p.base_taxable_ves || 0);
+        const ivaBs = round2(p.iva_ves || 0);
+        const retBs = round2(p.iva_retained_ves || 0);
+        const totalBs = round2(p.total_ves ?? p.total_amount_bs ?? (exentoBs + baseBs + ivaBs));
+        const pctRet = Number(p.retention_percent || 0);
+        const alicuota = baseBs !== 0 || ivaBs !== 0 ? '16%' : '0%';
+
+        totals.exento = round2(totals.exento + exentoBs);
+        totals.base16 = round2(totals.base16 + baseBs);
+        totals.iva16 = round2(totals.iva16 + ivaBs);
+        totals.total = round2(totals.total + totalBs);
+        totals.ivaRetenido = round2(totals.ivaRetenido + retBs);
+
+        const rawDate = p.purchase_date ? String(p.purchase_date).split('T')[0] : '';
+        const fecha = rawDate ? new Date(`${rawDate}T00:00:00`).toLocaleDateString('es-VE') : '-';
 
         return {
             isNC,
-            fecha: p.purchase_date ? new Date(String(p.purchase_date).split('T')[0] + 'T00:00:00').toLocaleDateString('es-VE') : '-',
-            rif: sanitizePDF(p.provider_rif || 'S/R'),
+            isND,
+            fecha,
+            rif: normalizeRif(p.provider_rif),
             proveedor: sanitizePDF(p.provider_name || 'PROVEEDOR'),
-            tipo: docType,
-            factura: p.invoice_number || '-',
-            control: p.control_number || '-',
-            afectada: p.affected_invoice_number || '-',
+            tipo: tipoCode,
+            factura: sanitizePDF(p.invoice_number || '-'),
+            control: sanitizePDF(p.control_number || '-'),
+            afectada: sanitizePDF(p.affected_invoice_number || '-'),
             exento: exentoBs,
             base: baseBs,
+            alicuota,
             iva: ivaBs,
             total: totalBs,
-            compRet: p.retention_number || '-',
-            pctRet: Number(p.retention_percent || 0),
+            compRet: p.retention_number ? sanitizePDF(p.retention_number) : '-',
+            pctRet: pctRet > 0 ? `${pctRet.toFixed(0)}%` : '0%',
             ivaRet: retBs
         };
     });
 
+    totals.creditoFiscalNeto = round2(totals.iva16 - totals.ivaRetenido);
     return { rows, totals };
 };
 
@@ -1088,44 +1108,88 @@ export const printPurchaseBookPDF = async (reportDateRange, ReportService, ident
 
         const { rows, totals } = buildPurchaseBookDataset(purchases);
         const companyName = sanitizePDF(identity.companyName || identity.tradeName || 'BMS Digital');
-        const companyRif = sanitizePDF(identity.companyDocument || 'J-00000000-0');
+        const companyRif = normalizeRif(identity.companyDocument || 'J-00000000-0');
 
         const doc = new jsPDF('l', 'mm', 'legal');
         const pageWidth = doc.internal.pageSize.width;
         doc.setFillColor(30, 41, 59);
-        doc.rect(0, 0, pageWidth, 30, 'F');
+        doc.rect(0, 0, pageWidth, 34, 'F');
         doc.setTextColor(255, 255, 255);
-        doc.setFontSize(15);
+        doc.setFontSize(16);
         doc.setFont('helvetica', 'bold');
         doc.text('LIBRO DE COMPRAS (SENIAT)', 14, 12);
-        doc.setFontSize(9);
+        doc.setFontSize(9.5);
         doc.setFont('helvetica', 'normal');
-        doc.text(`${companyName} | RIF: ${companyRif} | Periodo: ${reportDateRange.start} al ${reportDateRange.end}`, 14, 21);
+        doc.text('REGISTRO AUXILIAR DE COMPRAS, CREDITO FISCAL Y RETENCIONES - EXPRESADO EN BOLIVARES', 14, 18);
+        doc.setFontSize(9);
+        doc.text(`Contribuyente: ${companyName} | RIF: ${companyRif}`, 14, 26);
+
+        const dStart = new Date(`${reportDateRange.start}T00:00:00`).toLocaleDateString('es-VE');
+        const dEnd = new Date(`${reportDateRange.end}T00:00:00`).toLocaleDateString('es-VE');
+        doc.text(`Periodo Fiscal: ${dStart} al ${dEnd}`, pageWidth - 14, 18, { align: 'right' });
 
         autoTable(doc, {
-            startY: 35,
+            startY: 39,
             head: [[
                 'FECHA', 'RIF', 'PROVEEDOR', 'TIPO', 'FACTURA', 'CONTROL', 'AFECTADA',
-                'EXENTO Bs', 'BASE Bs', 'IVA Bs', 'TOTAL Bs', 'COMP. RET.', '% RET', 'IVA RET. Bs'
+                'TOTAL Bs', 'EXENTO Bs', 'BASE IMP.', '%', 'IVA Bs', 'COMP. RET.', '% RET', 'IVA RET. Bs'
             ]],
             body: rows.map(r => [
                 r.fecha, r.rif, r.proveedor, r.tipo, r.factura, r.control, r.afectada,
-                formatBs(r.exento), formatBs(r.base), formatBs(r.iva), formatBs(r.total),
-                r.compRet, `${r.pctRet.toFixed(0)}%`, formatBs(r.ivaRet)
+                formatBs(r.total), formatBs(r.exento), formatBs(r.base), r.alicuota,
+                formatBs(r.iva), r.compRet, r.pctRet, formatBs(r.ivaRet)
             ]),
-            styles: { fontSize: 6.5, cellPadding: 1.8 },
-            headStyles: { fillColor: [30, 41, 59], halign: 'center' },
+            styles: { fontSize: 6.5, cellPadding: 1.8, overflow: 'linebreak' },
+            headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold', halign: 'center' },
+            alternateRowStyles: { fillColor: [248, 250, 252] },
             columnStyles: {
-                7: { halign: 'right' }, 8: { halign: 'right' }, 9: { halign: 'right' },
-                10: { halign: 'right', fontStyle: 'bold' }, 12: { halign: 'center' }, 13: { halign: 'right' }
+                0: { cellWidth: 18 }, 1: { cellWidth: 22 }, 2: { cellWidth: 42 },
+                3: { halign: 'center', cellWidth: 14 }, 7: { halign: 'right', fontStyle: 'bold' },
+                8: { halign: 'right' }, 9: { halign: 'right' }, 10: { halign: 'center', cellWidth: 10 },
+                11: { halign: 'right' }, 12: { halign: 'center' }, 13: { halign: 'center', cellWidth: 12 },
+                14: { halign: 'right', textColor: [67, 56, 202] }
+            },
+            didParseCell: (data) => {
+                if (data.section === 'body' && data.row.raw[3] === '03-NC') {
+                    data.cell.styles.textColor = [220, 38, 38];
+                    data.cell.styles.fillColor = [254, 226, 226];
+                }
             }
         });
 
-        const y = doc.lastAutoTable.finalY + 8;
+        let finalY = doc.lastAutoTable.finalY + 8;
+        if (finalY > 145) { doc.addPage(); finalY = 20; }
+
+        doc.setFontSize(10);
         doc.setTextColor(0);
-        doc.setFontSize(9);
         doc.setFont('helvetica', 'bold');
-        doc.text(`TOTALES: Exento Bs ${formatBs(totals.exento)} | Base Bs ${formatBs(totals.base)} | IVA Bs ${formatBs(totals.iva)} | Total Bs ${formatBs(totals.total)} | IVA Retenido Bs ${formatBs(totals.ivaRetenido)}`, 14, y);
+        doc.text('RESUMEN DEL PERIODO - CREDITO FISCAL SENIAT (En Bolivares):', 14, finalY);
+
+        autoTable(doc, {
+            startY: finalY + 3,
+            head: [['CONCEPTO TRIBUTARIO', 'BASE IMPONIBLE (Bs)', 'CREDITO FISCAL / TRIBUTO (Bs)']],
+            body: [
+                ['Compras Internas No Gravadas (Exentas)', formatBs(totals.exento), '0,00'],
+                ['Compras Internas Gravadas - Alicuota General (16%)', formatBs(totals.base16), formatBs(totals.iva16)],
+                ['SUBTOTAL COMPRAS Y CREDITO FISCAL', formatBs(totals.exento + totals.base16), formatBs(totals.iva16)],
+                ['(-) Retenciones IVA Practicadas / Declaradas', '0,00', totals.ivaRetenido > 0 ? `-${formatBs(totals.ivaRetenido)}` : '0,00'],
+                ['(=) TOTAL COMPRAS NETAS (Bs)', formatBs(totals.total), formatBs(totals.creditoFiscalNeto)]
+            ],
+            theme: 'grid',
+            styles: { fontSize: 8, cellPadding: 2 },
+            headStyles: { fillColor: [220, 220, 220], textColor: 0, fontStyle: 'bold' },
+            columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } },
+            tableWidth: 195,
+            margin: { left: 14 }
+        });
+
+        const bottomY = doc.lastAutoTable.finalY + 12;
+        doc.setFontSize(7);
+        doc.setTextColor(130);
+        doc.text('Tipos: 01-Reg = Factura | 02-ND = Nota de Debito (+) | 03-NC = Nota de Credito (-). Providencia SNAT/2011/0071.', 14, bottomY);
+        doc.setDrawColor(0);
+        doc.line(230, bottomY, 330, bottomY);
+        doc.text('Firma del Contribuyente / Rep. Legal', 255, bottomY + 4);
 
         doc.save(`Libro_Compras_SENIAT_${reportDateRange.start}_al_${reportDateRange.end}.pdf`);
     } catch (error) {
@@ -1145,7 +1209,7 @@ export const exportPurchaseBookExcel = async (reportDateRange, ReportService, id
 
         const { rows, totals } = buildPurchaseBookDataset(purchases);
         const companyName = sanitizePDF(identity.companyName || identity.tradeName || 'BMS Digital');
-        const companyRif = sanitizePDF(identity.companyDocument || 'J-00000000-0');
+        const companyRif = normalizeRif(identity.companyDocument || 'J-00000000-0');
         const fmtNum = (n) => Number(n || 0).toFixed(2).replace('.', ',');
 
         const html = `
@@ -1155,33 +1219,42 @@ export const exportPurchaseBookExcel = async (reportDateRange, ReportService, id
                 th { background: #1e293b; color: #fff; font-weight: bold; padding: 6px; border: 1px solid #cbd5e1; }
                 td { padding: 5px; border: 1px solid #cbd5e1; }
                 .num { text-align: right; mso-number-format:"#,##0.00"; }
+                .txt { mso-number-format:"\\@"; }
                 .nc { color: #dc2626; background: #fee2e2; }
                 .bold { font-weight: bold; background: #f1f5f9; }
             </style></head>
             <body>
                 <h3>LIBRO DE COMPRAS - ${companyName} (${companyRif})</h3>
-                <p>Periodo: ${reportDateRange.start} al ${reportDateRange.end}</p>
+                <p>Periodo: ${reportDateRange.start} al ${reportDateRange.end} | Expresado en Bolivares (Bs)</p>
                 <table>
                     <thead><tr>
                         <th>FECHA</th><th>RIF</th><th>PROVEEDOR</th><th>TIPO</th><th>FACTURA</th><th>CONTROL</th><th>AFECTADA</th>
-                        <th>EXENTO Bs</th><th>BASE Bs</th><th>IVA Bs</th><th>TOTAL Bs</th><th>COMP. RET.</th><th>% RET</th><th>IVA RET. Bs</th>
+                        <th>TOTAL Bs</th><th>EXENTO Bs</th><th>BASE IMP.</th><th>%</th><th>IVA Bs</th>
+                        <th>COMP. RET.</th><th>% RET</th><th>IVA RET. Bs</th>
                     </tr></thead>
                     <tbody>
                         ${rows.map(r => `
                             <tr class="${r.isNC ? 'nc' : ''}">
-                                <td>${r.fecha}</td><td>${r.rif}</td><td>${r.proveedor}</td><td>${r.tipo}</td>
-                                <td>${r.factura}</td><td>${r.control}</td><td>${r.afectada}</td>
+                                <td class="txt">${r.fecha}</td><td class="txt">${r.rif}</td><td class="txt">${r.proveedor}</td>
+                                <td class="txt">${r.tipo}</td><td class="txt">${r.factura}</td><td class="txt">${r.control}</td>
+                                <td class="txt">${r.afectada}</td><td class="num">${fmtNum(r.total)}</td>
                                 <td class="num">${fmtNum(r.exento)}</td><td class="num">${fmtNum(r.base)}</td>
-                                <td class="num">${fmtNum(r.iva)}</td><td class="num">${fmtNum(r.total)}</td>
-                                <td>${r.compRet}</td><td>${r.pctRet}</td><td class="num">${fmtNum(r.ivaRet)}</td>
+                                <td class="txt">${r.alicuota}</td><td class="num">${fmtNum(r.iva)}</td>
+                                <td class="txt">${r.compRet}</td><td class="txt">${r.pctRet}</td><td class="num">${fmtNum(r.ivaRet)}</td>
                             </tr>
                         `).join('')}
-                        <tr class="bold">
-                            <td colspan="7">TOTALES</td>
-                            <td class="num">${fmtNum(totals.exento)}</td><td class="num">${fmtNum(totals.base)}</td>
-                            <td class="num">${fmtNum(totals.iva)}</td><td class="num">${fmtNum(totals.total)}</td>
-                            <td colspan="2"></td><td class="num">${fmtNum(totals.ivaRetenido)}</td>
-                        </tr>
+                    </tbody>
+                </table>
+                <br/>
+                <h4>RESUMEN DEL PERIODO (CREDITO FISCAL SENIAT)</h4>
+                <table>
+                    <thead><tr><th>CONCEPTO</th><th>BASE IMPONIBLE (Bs)</th><th>CREDITO FISCAL / TRIBUTO (Bs)</th></tr></thead>
+                    <tbody>
+                        <tr><td>Compras Internas No Gravadas (Exentas)</td><td class="num">${fmtNum(totals.exento)}</td><td class="num">0,00</td></tr>
+                        <tr><td>Compras Internas Gravadas - Alicuota General (16%)</td><td class="num">${fmtNum(totals.base16)}</td><td class="num">${fmtNum(totals.iva16)}</td></tr>
+                        <tr class="bold"><td>SUBTOTAL COMPRAS Y CREDITO FISCAL</td><td class="num">${fmtNum(totals.exento + totals.base16)}</td><td class="num">${fmtNum(totals.iva16)}</td></tr>
+                        <tr><td>(-) Retenciones IVA Practicadas / Declaradas</td><td class="num">0,00</td><td class="num">${totals.ivaRetenido > 0 ? `-${fmtNum(totals.ivaRetenido)}` : '0,00'}</td></tr>
+                        <tr class="bold"><td>(=) TOTAL COMPRAS NETAS (Bs)</td><td class="num">${fmtNum(totals.total)}</td><td class="num">${fmtNum(totals.creditoFiscalNeto)}</td></tr>
                     </tbody>
                 </table>
             </body></html>`;
