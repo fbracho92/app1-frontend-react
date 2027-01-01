@@ -33,15 +33,35 @@ const createPurchase = async (data, empresaId) => {
             throw new Error("Proveedor no válido o no pertenece a su empresa");
         }
 
-        const rateSnapshot = Number(bcv_rate_snapshot ?? exchange_rate ?? 0) || 0;
-        const docType = String(document_type || 'FACTURA').toUpperCase().trim();
-        const retPct = Number(retention_percent || 0) || 0;
-        const retVes = Number(iva_retained_ves || 0) || 0;
+        const roundHalfUp = (val, decimals = 2) => {
+            const num = Number(val) || 0;
+            const factor = Math.pow(10, decimals);
+            const sign = num < 0 ? -1 : 1;
+            return sign * (Math.floor(Math.abs(num) * factor + 0.5 + 1e-9) / factor);
+        };
 
-        let totalUsd = 0;
-        let subtotalExemptUsd = 0;
-        let baseTaxableUsd = 0;
-        let ivaUsd = 0;
+        const rateSnapshot = roundHalfUp(bcv_rate_snapshot ?? exchange_rate ?? 0, 4);
+        const docType = String(document_type || 'FACTURA').toUpperCase().trim();
+        if (!['FACTURA', 'NOTA_CREDITO', 'NOTA_DEBITO'].includes(docType)) {
+            throw new Error("Tipo de documento fiscal no válido");
+        }
+
+        const affectedInvoice = String(affected_invoice_number || '').trim() || null;
+        if (docType === 'NOTA_CREDITO' && !affectedInvoice) {
+            throw new Error("La Nota de Crédito requiere el número de factura afectada");
+        }
+
+        const sign = docType === 'NOTA_CREDITO' ? -1 : 1;
+        const retPct = roundHalfUp(retention_percent || 0, 2);
+        if (retPct < 0 || retPct > 100) {
+            throw new Error("El porcentaje de retención de IVA debe estar entre 0 y 100");
+        }
+        if (retPct > 0 && !String(retention_number || '').trim()) {
+            throw new Error("Debe indicar el número de comprobante de retención de IVA");
+        }
+
+        let subtotalExemptUsdRaw = 0;
+        let baseTaxableUsdRaw = 0;
 
         const enrichedItems = [];
         const kardexWarnings = [];
@@ -51,36 +71,47 @@ const createPurchase = async (data, empresaId) => {
             if (qty <= 0 || costUsd < 0) throw new Error("Cantidad o costo inválido en la compra");
 
             const prodRes = await client.query(
-                'SELECT id, is_taxable FROM products WHERE id = $1 AND empresa_id = $2',
+                'SELECT id, name, stock, is_taxable FROM products WHERE id = $1 AND empresa_id = $2',
                 [item.product_id, empresaId]
             );
             if (prodRes.rows.length === 0) {
                 throw new Error(`El producto con ID ${item.product_id} no pertenece a su empresa.`);
             }
 
-            const lineUsd = qty * costUsd;
+            if (docType === 'NOTA_CREDITO' && parseFloat(prodRes.rows[0].stock) < qty) {
+                throw new Error(`Stock insuficiente en "${prodRes.rows[0].name}" para emitir Nota de Crédito`);
+            }
+
+            const lineUsd = roundHalfUp(qty * costUsd, 4);
             const isTaxable = prodRes.rows[0].is_taxable === true;
-            totalUsd += lineUsd;
             if (isTaxable) {
-                baseTaxableUsd += lineUsd;
-                ivaUsd += lineUsd * 0.16;
+                baseTaxableUsdRaw += lineUsd;
             } else {
-                subtotalExemptUsd += lineUsd;
+                subtotalExemptUsdRaw += lineUsd;
             }
 
             const costBs = rateSnapshot > 0
-                ? Number((costUsd * rateSnapshot).toFixed(4))
+                ? roundHalfUp(costUsd * rateSnapshot, 4)
                 : (parseFloat(item.cost_bs) || 0);
 
             enrichedItems.push({ ...item, qty, costUsd, costBs });
         }
 
-        const totalBs = rateSnapshot > 0
-            ? Number((totalUsd * rateSnapshot).toFixed(2))
-            : Number(enrichedItems.reduce((a, i) => a + (i.costBs * i.qty), 0).toFixed(2));
-        const subtotalExemptVes = Number((subtotalExemptUsd * rateSnapshot).toFixed(2));
-        const baseTaxableVes = Number((baseTaxableUsd * rateSnapshot).toFixed(2));
-        const ivaVes = Number((ivaUsd * rateSnapshot).toFixed(2));
+        const subtotalExemptUsd = roundHalfUp(subtotalExemptUsdRaw * sign, 2);
+        const baseTaxableUsd = roundHalfUp(baseTaxableUsdRaw * sign, 2);
+        const ivaUsd = roundHalfUp(baseTaxableUsd * 0.16, 2);
+        const totalUsd = roundHalfUp(subtotalExemptUsd + baseTaxableUsd + ivaUsd, 2);
+
+        const subtotalExemptVes = rateSnapshot > 0 ? roundHalfUp(subtotalExemptUsd * rateSnapshot, 2) : 0;
+        const baseTaxableVes = rateSnapshot > 0 ? roundHalfUp(baseTaxableUsd * rateSnapshot, 2) : 0;
+        const ivaVes = rateSnapshot > 0 ? roundHalfUp(baseTaxableVes * 0.16, 2) : 0;
+        const totalBs = roundHalfUp(subtotalExemptVes + baseTaxableVes + ivaVes, 2);
+
+        const retVes = retPct > 0
+            ? (iva_retained_ves !== undefined && iva_retained_ves !== null && iva_retained_ves !== ''
+                ? roundHalfUp(Math.abs(Number(iva_retained_ves)) * sign, 2)
+                : roundHalfUp(ivaVes * (retPct / 100), 2))
+            : 0;
 
         const purchaseRes = await client.query(`
             INSERT INTO purchases
@@ -104,7 +135,7 @@ const createPurchase = async (data, empresaId) => {
         `, [
             provider_id, invoice_number, control_number, purchase_date,
             totalUsd.toFixed(2), totalBs.toFixed(2), rateSnapshot, empresaId,
-            docType, affected_invoice_number || null, rateSnapshot,
+            docType, affectedInvoice, rateSnapshot,
             subtotalExemptUsd.toFixed(2), baseTaxableUsd.toFixed(2), ivaUsd.toFixed(2), totalBs.toFixed(2),
             subtotalExemptVes.toFixed(2), baseTaxableVes.toFixed(2), ivaVes.toFixed(2),
             retention_number || null, retention_date || null, retPct, retVes
@@ -123,18 +154,21 @@ const createPurchase = async (data, empresaId) => {
                 VALUES ($1, $2, $3, $4, $5, $6)
             `, [purchaseId, item.product_id, qty, costUsd, costBs, empresaId]);
 
+            const deltaQty = roundHalfUp(qty * sign, 3);
+            const movType = docType === 'NOTA_CREDITO' ? 'OUT' : 'IN';
+            const movReason = docType === 'NOTA_CREDITO' ? 'NC_COMPRA' : (docType === 'NOTA_DEBITO' ? 'ND_COMPRA' : 'COMPRA');
+            const docRef = `${docType} #${invoice_number}`;
+
             // B. BLINDAJE SENIOR: Registrar Lote para permitir salida por vencimiento (FEFO)
-            // 🚨 SAAS: Inyectamos el empresa_id ($5)
             await client.query(`
                 INSERT INTO product_batches (product_id, stock, cost_usd, batch_code, empresa_id)
                 VALUES ($1, $2, $3, $4, $5)
-            `, [item.product_id, qty, costUsd, `COMPRA FACT #${invoice_number}`, empresaId]);
+            `, [item.product_id, deltaQty, costUsd, docRef, empresaId]);
 
-            // C. AUMENTAR INVENTARIO (Lógica Quirúrgica idéntica al original)
-            // 🚨 SAAS: Validamos con AND empresa_id = $3
+            // C. ACTUALIZAR INVENTARIO CON SIGNO FISCAL
             const updateRes = await client.query(
                 `UPDATE products SET stock = stock + $1, last_stock_update = CURRENT_TIMESTAMP WHERE id = $2 AND empresa_id = $3 RETURNING stock`, 
-                [qty, item.product_id, empresaId]
+                [deltaQty, item.product_id, empresaId]
             );
             if (updateRes.rowCount === 0) {
                 throw new Error(`No se pudo actualizar el stock del producto ID ${item.product_id}.`);
@@ -147,7 +181,7 @@ const createPurchase = async (data, empresaId) => {
                 [item.product_id, empresaId]
             );
             const prevNewStock = lastMovRes.rowCount > 0 ? parseFloat(lastMovRes.rows[0].new_stock) : null;
-            const expectedPrevStock = Number((finalStock - qty).toFixed(3));
+            const expectedPrevStock = Number((finalStock - deltaQty).toFixed(3));
             if (prevNewStock !== null && Math.abs(prevNewStock - expectedPrevStock) > 0.001) {
                 kardexWarnings.push({
                     product_id: item.product_id,
@@ -157,12 +191,11 @@ const createPurchase = async (data, empresaId) => {
                 });
             }
 
-            // D. Registrar Movimiento en Kardex con integridad total (Incluyendo costo y nuevo stock)
-            // 🚨 SAAS: Inyectamos el empresa_id ($6)
+            // D. Registrar Movimiento en Kardex con integridad total
             await client.query(`
                 INSERT INTO inventory_movements (product_id, type, quantity, reason, document_ref, new_stock, cost_usd, empresa_id)
-                VALUES ($1, 'IN', $2, 'COMPRA', $3, $4, $5, $6)
-            `, [item.product_id, qty, `COMPRA FACT #${invoice_number}`, finalStock, costUsd, empresaId]);
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            `, [item.product_id, movType, qty, movReason, docRef, finalStock, costUsd, empresaId]);
         }
 
         await client.query('COMMIT');

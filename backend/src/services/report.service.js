@@ -491,7 +491,48 @@ const getClosingsHistory = async (registerId, empresaId) => { // 🚨 SAAS
     return result.rows;
 };
 
-// 14. LOGS DE CONECTIVIDAD (Global: Tasa BCV)
+// 14. LIBRO DE COMPRAS (SENIAT - AISLADO POR EMPRESA)
+const getPurchaseBook = async (startDate, endDate, empresaId) => {
+    const now = new Date();
+    const fallbackStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
+    const fallbackEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+
+    const start = startDate || fallbackStart;
+    const end = endDate || fallbackEnd;
+
+    const result = await pool.query(`
+        SELECT
+            p.id,
+            p.purchase_date,
+            COALESCE(NULLIF(TRIM(p.document_type), ''), 'FACTURA') AS document_type,
+            p.invoice_number,
+            p.control_number,
+            p.affected_invoice_number,
+            pr.rif AS provider_rif,
+            pr.name AS provider_name,
+            COALESCE(p.bcv_rate_snapshot, p.exchange_rate, 0) AS bcv_rate_snapshot,
+            COALESCE(p.subtotal_exempt_usd, 0) AS subtotal_exempt_usd,
+            COALESCE(p.base_taxable_usd, 0) AS base_taxable_usd,
+            COALESCE(p.iva_usd, 0) AS iva_usd,
+            COALESCE(p.total_ves, p.total_amount_bs, 0) AS total_ves,
+            COALESCE(p.subtotal_exempt_ves, 0) AS subtotal_exempt_ves,
+            COALESCE(p.base_taxable_ves, 0) AS base_taxable_ves,
+            COALESCE(p.iva_ves, 0) AS iva_ves,
+            p.retention_number,
+            p.retention_date,
+            COALESCE(p.retention_percent, 0) AS retention_percent,
+            COALESCE(p.iva_retained_ves, 0) AS iva_retained_ves
+        FROM purchases p
+        LEFT JOIN providers pr ON p.provider_id = pr.id
+        WHERE p.empresa_id = $1
+          AND p.purchase_date BETWEEN $2::date AND $3::date
+        ORDER BY p.purchase_date ASC, p.id ASC
+    `, [empresaId, start, end]);
+
+    return result.rows;
+};
+
+// 15. LOGS DE CONECTIVIDAD (Global: Tasa BCV)
 // 🚨 SAAS: Esta tabla NO se filtra por empresa_id porque la tasa del BCV afecta a todas las empresas en Venezuela.
 const getConnectivityLogs = async () => {
     const result = await pool.query(`
@@ -519,6 +560,7 @@ module.exports = {
     getSalesDetail,
     getInventoryDetail,
     getSalesBook,
+    getPurchaseBook,
     getAgedDebt,
     getClosingsHistory,
     getConnectivityLogs

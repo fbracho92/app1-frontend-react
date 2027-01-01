@@ -21,6 +21,14 @@ const getFilter = (req) => {
 const getAnalytics = async (req, res) => { try { const empresaId = req.user.empresa_id; res.json(await reportService.getAnalytics(req.query.startDate, req.query.endDate, getFilter(req), empresaId)); } catch(e) { res.status(500).json({error: e.message}); }};
 const getDetail = async (req, res) => { try { const empresaId = req.user.empresa_id; res.json(await reportService.getSalesDetail(req.query.startDate, req.query.endDate, req.query.search, getFilter(req), empresaId)); } catch(e) { res.status(500).json({error: e.message}); }};
 const getSalesBook = async (req, res) => { try { const empresaId = req.user.empresa_id; res.json(await reportService.getSalesBook(req.query.startDate, req.query.endDate, getFilter(req), empresaId)); } catch(e) { res.status(500).json({error: e.message}); }};
+const getPurchaseBook = async (req, res) => {
+    try {
+        const empresaId = req.user.empresa_id;
+        res.json(await reportService.getPurchaseBook(req.query.startDate, req.query.endDate, empresaId));
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+};
 const getClosings = async (req, res) => { try { const empresaId = req.user.empresa_id; res.json(await reportService.getClosingsHistory(getFilter(req), empresaId)); } catch(e) { res.status(500).json({error: e.message}); }};
 
 // --- RUTAS OPERATIVAS (El cajero solo ve su caja) ---
@@ -39,5 +47,5 @@ const getConnectivityLogs = async (req, res) => { try { const empresaId = req.us
 
 module.exports = { 
     getDaily, getRecent, getLowStock, getToday, getPendingCredits, getGroupedCredits, 
-    getCustomerCredits, getAnalytics, getDetail, getInventory, getSalesBook, getAgedDebt, getClosings, getConnectivityLogs
+    getCustomerCredits, getAnalytics, getDetail, getInventory, getSalesBook, getPurchaseBook, getAgedDebt, getClosings, getConnectivityLogs
 };

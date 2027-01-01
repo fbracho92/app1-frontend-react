@@ -14,7 +14,13 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
         provider_id: '',
         invoice_number: '',
         control_number: '',
-        date: new Date().toISOString().split('T')[0]
+        date: new Date().toISOString().split('T')[0],
+        document_type: 'FACTURA',
+        affected_invoice_number: '',
+        retention_percent: '0',
+        retention_number: '',
+        retention_date: '',
+        iva_retained_ves: ''
     });
     
     const [providerFilter, setProviderFilter] = useState('');
@@ -82,11 +88,13 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
             return;
         }
 
+        const docType = String(purchaseForm?.document_type || 'FACTURA').toUpperCase().trim();
         const exists = purchasesHistory.some((p) => {
             const pProv = String(p?.provider_id ?? p?.providerId ?? '').trim();
+            const pDoc = String(p?.document_type || 'FACTURA').toUpperCase().trim();
             const pInvRaw = String(p?.invoice_number ?? p?.invoiceNumber ?? '').trim();
             const pInvNorm = pInvRaw.replace(/^0+/, '') || '0';
-            return pProv === providerId && (pInvRaw === rawInvoice || pInvNorm === invoiceNum);
+            return pProv === providerId && pDoc === docType && (pInvRaw === rawInvoice || pInvNorm === invoiceNum);
         });
 
         setDuplicateInvoiceWarning(
@@ -94,7 +102,7 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
                 ? 'Ya existe una compra registrada con ese número de factura para este proveedor.'
                 : ''
         );
-    }, [purchaseForm?.provider_id, purchaseForm?.invoice_number, purchasesHistory]);
+    }, [purchaseForm?.provider_id, purchaseForm?.document_type, purchaseForm?.invoice_number, purchasesHistory]);
     
     // --- FUNCIÓN GUARDAR PROVEEDOR (SENIAT COMPLIANT) ---
     const handleSaveProvider = async (formData) => {
@@ -154,13 +162,23 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
     
     // Enviar la compra al servidor (CORREGIDO)
     const handleProcessPurchase = async () => {
-        // Validación básica
+        // Validación básica y fiscal
         if (!purchaseForm.provider_id || !purchaseForm.invoice_number || purchaseCart.length === 0) {
             return Swal.fire('Error', 'Faltan datos de factura o productos', 'error');
         }
 
         if (duplicateInvoiceWarning) {
             return Swal.fire('Factura duplicada', duplicateInvoiceWarning, 'warning');
+        }
+
+        const docType = String(purchaseForm.document_type || 'FACTURA').toUpperCase().trim();
+        if (docType === 'NOTA_CREDITO' && !String(purchaseForm.affected_invoice_number || '').trim()) {
+            return Swal.fire('Dato requerido', 'La Nota de Crédito exige el número de factura afectada.', 'warning');
+        }
+
+        const retPct = Number(purchaseForm.retention_percent || 0);
+        if (retPct > 0 && !String(purchaseForm.retention_number || '').trim()) {
+            return Swal.fire('Comprobante requerido', 'Indica el número de comprobante de retención de IVA.', 'warning');
         }
 
         try {
@@ -212,7 +230,18 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
 
             // Limpieza del formulario
             setPurchaseCart([]);
-            setPurchaseForm({ ...purchaseForm, invoice_number: '', control_number: '' });
+            setPurchaseForm({
+                provider_id: purchaseForm.provider_id,
+                invoice_number: '',
+                control_number: '',
+                date: new Date().toISOString().split('T')[0],
+                document_type: 'FACTURA',
+                affected_invoice_number: '',
+                retention_percent: '0',
+                retention_number: '',
+                retention_date: '',
+                iva_retained_ves: ''
+            });
 
             // 2. Refrescar historial local de compras y recarga global
             await fetchProviders();

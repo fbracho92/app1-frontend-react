@@ -1030,6 +1030,175 @@ export const exportSalesBookExcel = async (reportDateRange, ReportService, ident
     }
 };
 
+// --- LIBRO DE COMPRAS SENIAT (PDF + EXCEL) ---
+const buildPurchaseBookDataset = (purchases = []) => {
+    const totals = {
+        exento: 0,
+        base: 0,
+        iva: 0,
+        total: 0,
+        ivaRetenido: 0
+    };
+
+    const rows = purchases.map((p) => {
+        const docType = String(p.document_type || 'FACTURA').toUpperCase();
+        const isNC = docType === 'NOTA_CREDITO';
+        const exentoBs = Number(p.subtotal_exempt_ves || 0);
+        const baseBs = Number(p.base_taxable_ves || 0);
+        const ivaBs = Number(p.iva_ves || 0);
+        const totalBs = Number(p.total_ves ?? p.total_amount_bs ?? (exentoBs + baseBs + ivaBs));
+        const retBs = Number(p.iva_retained_ves || 0);
+
+        totals.exento += exentoBs;
+        totals.base += baseBs;
+        totals.iva += ivaBs;
+        totals.total += totalBs;
+        totals.ivaRetenido += retBs;
+
+        return {
+            isNC,
+            fecha: p.purchase_date ? new Date(String(p.purchase_date).split('T')[0] + 'T00:00:00').toLocaleDateString('es-VE') : '-',
+            rif: sanitizePDF(p.provider_rif || 'S/R'),
+            proveedor: sanitizePDF(p.provider_name || 'PROVEEDOR'),
+            tipo: docType,
+            factura: p.invoice_number || '-',
+            control: p.control_number || '-',
+            afectada: p.affected_invoice_number || '-',
+            exento: exentoBs,
+            base: baseBs,
+            iva: ivaBs,
+            total: totalBs,
+            compRet: p.retention_number || '-',
+            pctRet: Number(p.retention_percent || 0),
+            ivaRet: retBs
+        };
+    });
+
+    return { rows, totals };
+};
+
+export const printPurchaseBookPDF = async (reportDateRange, ReportService, identity = {}) => {
+    try {
+        Swal.fire({ title: 'Generando Libro de Compras...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+        const res = await ReportService.getPurchaseBook({ startDate: reportDateRange.start, endDate: reportDateRange.end });
+        const purchases = Array.isArray(res?.data) ? res.data : [];
+        Swal.close();
+
+        if (purchases.length === 0) return Swal.fire('Vacío', 'No hay compras en este rango', 'info');
+
+        const { rows, totals } = buildPurchaseBookDataset(purchases);
+        const companyName = sanitizePDF(identity.companyName || identity.tradeName || 'BMS Digital');
+        const companyRif = sanitizePDF(identity.companyDocument || 'J-00000000-0');
+
+        const doc = new jsPDF('l', 'mm', 'legal');
+        const pageWidth = doc.internal.pageSize.width;
+        doc.setFillColor(30, 41, 59);
+        doc.rect(0, 0, pageWidth, 30, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFontSize(15);
+        doc.setFont('helvetica', 'bold');
+        doc.text('LIBRO DE COMPRAS (SENIAT)', 14, 12);
+        doc.setFontSize(9);
+        doc.setFont('helvetica', 'normal');
+        doc.text(`${companyName} | RIF: ${companyRif} | Periodo: ${reportDateRange.start} al ${reportDateRange.end}`, 14, 21);
+
+        autoTable(doc, {
+            startY: 35,
+            head: [[
+                'FECHA', 'RIF', 'PROVEEDOR', 'TIPO', 'FACTURA', 'CONTROL', 'AFECTADA',
+                'EXENTO Bs', 'BASE Bs', 'IVA Bs', 'TOTAL Bs', 'COMP. RET.', '% RET', 'IVA RET. Bs'
+            ]],
+            body: rows.map(r => [
+                r.fecha, r.rif, r.proveedor, r.tipo, r.factura, r.control, r.afectada,
+                formatBs(r.exento), formatBs(r.base), formatBs(r.iva), formatBs(r.total),
+                r.compRet, `${r.pctRet.toFixed(0)}%`, formatBs(r.ivaRet)
+            ]),
+            styles: { fontSize: 6.5, cellPadding: 1.8 },
+            headStyles: { fillColor: [30, 41, 59], halign: 'center' },
+            columnStyles: {
+                7: { halign: 'right' }, 8: { halign: 'right' }, 9: { halign: 'right' },
+                10: { halign: 'right', fontStyle: 'bold' }, 12: { halign: 'center' }, 13: { halign: 'right' }
+            }
+        });
+
+        const y = doc.lastAutoTable.finalY + 8;
+        doc.setTextColor(0);
+        doc.setFontSize(9);
+        doc.setFont('helvetica', 'bold');
+        doc.text(`TOTALES: Exento Bs ${formatBs(totals.exento)} | Base Bs ${formatBs(totals.base)} | IVA Bs ${formatBs(totals.iva)} | Total Bs ${formatBs(totals.total)} | IVA Retenido Bs ${formatBs(totals.ivaRetenido)}`, 14, y);
+
+        doc.save(`Libro_Compras_SENIAT_${reportDateRange.start}_al_${reportDateRange.end}.pdf`);
+    } catch (error) {
+        console.error('Error Libro de Compras PDF:', error);
+        Swal.fire('Error', 'No se pudo generar el Libro de Compras en PDF', 'error');
+    }
+};
+
+export const exportPurchaseBookExcel = async (reportDateRange, ReportService, identity = {}) => {
+    try {
+        Swal.fire({ title: 'Exportando Libro de Compras...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+        const res = await ReportService.getPurchaseBook({ startDate: reportDateRange.start, endDate: reportDateRange.end });
+        const purchases = Array.isArray(res?.data) ? res.data : [];
+        Swal.close();
+
+        if (purchases.length === 0) return Swal.fire('Vacío', 'No hay compras en este rango', 'info');
+
+        const { rows, totals } = buildPurchaseBookDataset(purchases);
+        const companyName = sanitizePDF(identity.companyName || identity.tradeName || 'BMS Digital');
+        const companyRif = sanitizePDF(identity.companyDocument || 'J-00000000-0');
+        const fmtNum = (n) => Number(n || 0).toFixed(2).replace('.', ',');
+
+        const html = `
+            <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">
+            <head><meta charset="utf-8"><style>
+                table { border-collapse: collapse; font-family: Calibri, sans-serif; font-size: 10pt; }
+                th { background: #1e293b; color: #fff; font-weight: bold; padding: 6px; border: 1px solid #cbd5e1; }
+                td { padding: 5px; border: 1px solid #cbd5e1; }
+                .num { text-align: right; mso-number-format:"#,##0.00"; }
+                .nc { color: #dc2626; background: #fee2e2; }
+                .bold { font-weight: bold; background: #f1f5f9; }
+            </style></head>
+            <body>
+                <h3>LIBRO DE COMPRAS - ${companyName} (${companyRif})</h3>
+                <p>Periodo: ${reportDateRange.start} al ${reportDateRange.end}</p>
+                <table>
+                    <thead><tr>
+                        <th>FECHA</th><th>RIF</th><th>PROVEEDOR</th><th>TIPO</th><th>FACTURA</th><th>CONTROL</th><th>AFECTADA</th>
+                        <th>EXENTO Bs</th><th>BASE Bs</th><th>IVA Bs</th><th>TOTAL Bs</th><th>COMP. RET.</th><th>% RET</th><th>IVA RET. Bs</th>
+                    </tr></thead>
+                    <tbody>
+                        ${rows.map(r => `
+                            <tr class="${r.isNC ? 'nc' : ''}">
+                                <td>${r.fecha}</td><td>${r.rif}</td><td>${r.proveedor}</td><td>${r.tipo}</td>
+                                <td>${r.factura}</td><td>${r.control}</td><td>${r.afectada}</td>
+                                <td class="num">${fmtNum(r.exento)}</td><td class="num">${fmtNum(r.base)}</td>
+                                <td class="num">${fmtNum(r.iva)}</td><td class="num">${fmtNum(r.total)}</td>
+                                <td>${r.compRet}</td><td>${r.pctRet}</td><td class="num">${fmtNum(r.ivaRet)}</td>
+                            </tr>
+                        `).join('')}
+                        <tr class="bold">
+                            <td colspan="7">TOTALES</td>
+                            <td class="num">${fmtNum(totals.exento)}</td><td class="num">${fmtNum(totals.base)}</td>
+                            <td class="num">${fmtNum(totals.iva)}</td><td class="num">${fmtNum(totals.total)}</td>
+                            <td colspan="2"></td><td class="num">${fmtNum(totals.ivaRetenido)}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </body></html>`;
+
+        const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `Libro_Compras_SENIAT_${reportDateRange.start}_al_${reportDateRange.end}.xls`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    } catch (error) {
+        console.error('Error Libro de Compras Excel:', error);
+        Swal.fire('Error', 'No se pudo exportar el Libro de Compras a Excel', 'error');
+    }
+};
+
 // --- FUNCIÓN INTELIGENTE PARA EXPORTAR EXCEL NATIVO (MARCA BLANCA / UX PRO / ANCHOS AMPLIOS) ---
 export const downloadCSV = (data, fileName, bcvRate) => {
     if (!data || data.length === 0) return Swal.fire('Vacío', 'No hay datos para exportar', 'info');

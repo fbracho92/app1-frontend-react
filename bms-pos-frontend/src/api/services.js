@@ -79,6 +79,7 @@ export const ReportService = {
     getInventoryDetail: () => apiClient.get('/reports/inventory-detail'),
     getAnalytics: (params = {}) => apiClient.get('/reports/analytics', { params }),
     getSalesBook: (params = {}) => apiClient.get('/reports/legal/sales-book', { params }),
+    getPurchaseBook: (params = {}) => apiClient.get('/reports/legal/purchase-book', { params }),
     getAgedDebt: () => apiClient.get('/reports/legal/aged-debt'),
     getClosings: (params = {}) => apiClient.get('/reports/closings', { params }),
     getConnectivityLogs: () => apiClient.get('/reports/legal/connectivity-logs'),

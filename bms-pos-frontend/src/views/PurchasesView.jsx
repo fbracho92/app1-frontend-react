@@ -201,6 +201,59 @@ export const PurchasesView = memo(({
                         className="!rounded-xl shadow-sm border-slate-200 focus:!ring-slate-300"
                     />
                 </div>
+
+                {/* FILA FISCAL: NC/ND + RETENCIÓN IVA SENIAT */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mt-4 pt-4 border-t border-slate-100 items-end">
+                    <div className="flex flex-col">
+                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Tipo Documento</label>
+                        <select
+                            value={purchaseForm?.document_type || 'FACTURA'}
+                            onChange={(e) => setPurchaseForm({ ...purchaseForm, document_type: e.target.value })}
+                            className="h-[46px] px-3 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 shadow-sm outline-none"
+                        >
+                            <option value="FACTURA">FACTURA</option>
+                            <option value="NOTA_CREDITO">NOTA DE CRÉDITO (-)</option>
+                            <option value="NOTA_DEBITO">NOTA DE DÉBITO (+)</option>
+                        </select>
+                    </div>
+
+                    <Input
+                        label="Factura Afectada"
+                        placeholder="Req. en N/C"
+                        value={purchaseForm?.affected_invoice_number || ''}
+                        onChange={(e) => setPurchaseForm({ ...purchaseForm, affected_invoice_number: e.target.value })}
+                        className="!rounded-xl shadow-sm border-slate-200 font-mono"
+                    />
+
+                    <div className="flex flex-col">
+                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">% Retención IVA</label>
+                        <select
+                            value={purchaseForm?.retention_percent || '0'}
+                            onChange={(e) => setPurchaseForm({ ...purchaseForm, retention_percent: e.target.value })}
+                            className="h-[46px] px-3 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 shadow-sm outline-none"
+                        >
+                            <option value="0">0% (Sin Retención)</option>
+                            <option value="75">75%</option>
+                            <option value="100">100%</option>
+                        </select>
+                    </div>
+
+                    <Input
+                        label="Nro Comprobante Ret."
+                        placeholder="Ej: 2027010001"
+                        value={purchaseForm?.retention_number || ''}
+                        onChange={(e) => setPurchaseForm({ ...purchaseForm, retention_number: e.target.value })}
+                        className="!rounded-xl shadow-sm border-slate-200 font-mono"
+                    />
+
+                    <Input
+                        label="Fecha Retención"
+                        type="date"
+                        value={purchaseForm?.retention_date || ''}
+                        onChange={(e) => setPurchaseForm({ ...purchaseForm, retention_date: e.target.value })}
+                        className="!rounded-xl shadow-sm border-slate-200"
+                    />
+                </div>
             </div>
 
             {/* 2. CONTENEDOR FLEXIBLE (BUSCADOR E ITEMS) */}

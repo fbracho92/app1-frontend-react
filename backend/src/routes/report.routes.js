@@ -21,6 +21,7 @@ router.get('/credits/customer/:id', ctrl.getCustomerCredits);
 
 // Rutas Legales
 router.get('/legal/sales-book', ctrl.getSalesBook);
+router.get('/legal/purchase-book', ctrl.getPurchaseBook);
 router.get('/legal/aged-debt', ctrl.getAgedDebt);
 
 router.get('/legal/connectivity-logs', ctrl.getConnectivityLogs);
