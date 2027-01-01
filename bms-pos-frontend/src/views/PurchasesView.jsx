@@ -83,7 +83,13 @@ export const PurchasesView = memo(({
                             provider_id: '',
                             invoice_number: '',
                             control_number: '',
-                            date: new Date().toISOString().split('T')[0]
+                            date: new Date().toISOString().split('T')[0],
+                            document_type: 'FACTURA',
+                            affected_invoice_number: '',
+                            retention_percent: '0',
+                            retention_number: '',
+                            retention_date: '',
+                            iva_retained_ves: ''
                         });
                         setProviderFilter('');
                         setPurchaseCart([]);
@@ -365,14 +371,14 @@ export const PurchasesView = memo(({
                         <span className="text-slate-500 text-[10px] md:text-xs font-bold uppercase tracking-widest bg-slate-100 px-2 py-1 rounded-md border border-slate-200/60">Tasa: {bcvRate || 1} Bs/$</span>
                     </h3>
 
-                    <div className="flex-1 overflow-y-auto mb-4 pr-1 custom-scrollbar">
+                    <div className="flex-1 min-h-[160px] max-h-[280px] overflow-y-auto mb-4 pr-1 custom-scrollbar">
                         {(!purchaseCart || purchaseCart.length === 0) ? (
                             <div className="h-full flex flex-col items-center justify-center text-slate-400 opacity-60">
                                 <span className="text-5xl mb-3 grayscale">🛒</span>
                                 <p className="text-sm font-bold uppercase tracking-widest">Lista vacía</p>
                             </div>
                         ) : (
-                            <div className="relative overflow-x-auto rounded-xl border border-slate-100">
+                            <div className="relative overflow-x-auto rounded-xl border border-slate-200 bg-white">
                                 <table className="w-full text-sm text-left">
                                     <thead className="bg-slate-50/80 text-slate-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10 backdrop-blur-sm border-b border-slate-200/60">
                                         <tr>
@@ -409,14 +415,20 @@ export const PurchasesView = memo(({
                     <div className="bg-slate-800 text-white p-5 md:p-6 rounded-[1.5rem] shrink-0 shadow-lg relative overflow-hidden">
                         <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none"></div>
 
-                        <div className="flex justify-between items-end mb-3 relative z-10">
+                        <div className="flex justify-between items-end mb-2 relative z-10">
                             <span className="text-slate-300 text-[10px] md:text-xs font-bold uppercase tracking-widest">Total Operación ($)</span>
                             <span className="text-3xl md:text-4xl font-black tracking-tight leading-none">{formatUSDLocal(totalCartUSD)}</span>
                         </div>
-                        <div className="flex justify-between items-end border-t border-slate-700/60 pt-3 relative z-10">
+                        <div className="flex justify-between items-end border-t border-slate-700/60 pt-2.5 relative z-10">
                             <span className="text-slate-400 text-[9px] md:text-[10px] font-bold uppercase tracking-widest">Total Equivalente (Bs)</span>
                             <span className="text-lg md:text-xl font-bold text-slate-300 font-mono">Bs. {formatVES(totalCartVES)}</span>
                         </div>
+                        {Number(purchaseForm?.retention_percent || 0) > 0 && (
+                            <div className="flex justify-between items-center text-xs text-amber-300 mt-2 relative z-10 font-mono">
+                                <span>Ret. IVA ({purchaseForm.retention_percent}%)</span>
+                                <span>Bs. {formatVES(purchaseForm?.iva_retained_ves || 0)}</span>
+                            </div>
+                        )}
                         
                         <Button 
                             variant="primary" 
@@ -425,9 +437,11 @@ export const PurchasesView = memo(({
                                 !purchaseCart?.length ||
                                 !purchaseForm?.provider_id ||
                                 !String(purchaseForm?.invoice_number || '').trim() ||
-                                Boolean(duplicateInvoiceWarning)
+                                Boolean(duplicateInvoiceWarning) ||
+                                (String(purchaseForm?.document_type || 'FACTURA') === 'NOTA_CREDITO' && !String(purchaseForm?.affected_invoice_number || '').trim()) ||
+                                (Number(purchaseForm?.retention_percent || 0) > 0 && !String(purchaseForm?.retention_number || '').trim())
                             }
-                            className="w-full mt-5 text-sm md:text-base !bg-white !text-slate-900 hover:!bg-slate-100 !rounded-xl font-black uppercase tracking-widest shadow-md active:scale-95 transition-all outline-none border-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
+                            className="w-full mt-4 text-sm md:text-base !bg-white !text-slate-900 hover:!bg-slate-100 !rounded-xl font-black uppercase tracking-widest shadow-md active:scale-95 transition-all outline-none border-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
                         >
                             PROCESAR RECEPCIÓN
                         </Button>

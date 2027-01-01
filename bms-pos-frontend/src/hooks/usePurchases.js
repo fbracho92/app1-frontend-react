@@ -103,6 +103,28 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
                 : ''
         );
     }, [purchaseForm?.provider_id, purchaseForm?.document_type, purchaseForm?.invoice_number, purchasesHistory]);
+
+    // Auto-cálculo de Retención IVA (SENIAT) en Bs según carrito gravable y tasa BCV
+    useEffect(() => {
+        const retPct = Number(purchaseForm?.retention_percent || 0);
+        if (retPct <= 0) {
+            if (purchaseForm?.iva_retained_ves) {
+                setPurchaseForm(prev => ({ ...prev, iva_retained_ves: '' }));
+            }
+            return;
+        }
+        const rate = Number(bcvRate) || 0;
+        const taxableUsd = purchaseCart.reduce((acc, item) => {
+            const isTaxable = item?.is_taxable === true || item?.is_taxable === 'true' || item?.is_taxable === 1;
+            if (!isTaxable) return acc;
+            return acc + ((parseFloat(item.quantity) || 0) * (parseFloat(item.cost_usd) || 0));
+        }, 0);
+        const ivaVes = taxableUsd * 0.16 * rate;
+        const calcRet = Number((ivaVes * (retPct / 100)).toFixed(2));
+        if (String(calcRet) !== String(purchaseForm?.iva_retained_ves || '')) {
+            setPurchaseForm(prev => ({ ...prev, iva_retained_ves: calcRet.toFixed(2) }));
+        }
+    }, [purchaseForm?.retention_percent, purchaseCart, bcvRate]);
     
     // --- FUNCIÓN GUARDAR PROVEEDOR (SENIAT COMPLIANT) ---
     const handleSaveProvider = async (formData) => {
