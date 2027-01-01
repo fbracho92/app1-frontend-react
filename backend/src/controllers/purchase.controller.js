@@ -11,7 +11,11 @@ const create = async (req, res) => {
         res.json(result);
     } catch (error) {
         console.error('Error en compra:', error);
-        res.status(500).json({ error: error.message });
+        const status = error.status || error.statusCode || (error.code === '23505' ? 409 : 500);
+        const message = error.code === '23505'
+            ? 'Ya existe una compra registrada con ese número de factura para este proveedor.'
+            : (error.message || 'Error al registrar la compra');
+        res.status(status).json({ error: message, message });
     }
 };
 

@@ -42,8 +42,13 @@ export const PurchasesView = memo(({
     const indexOfLastProduct = productCurrentPage * productsPerPage;
     const indexOfFirstProduct = indexOfLastProduct - productsPerPage;
     const safeFilteredProducts = Array.isArray(filteredPurchaseProducts) ? filteredPurchaseProducts : [];
-    const currentProducts = safeFilteredProducts.slice(indexOfFirstProduct, indexOfLastProduct);
-    const productTotalPages = Math.max(1, Math.ceil(safeFilteredProducts.length / productsPerPage));
+    const goodsOnlyProducts = safeFilteredProducts.filter((p) => {
+        if (p?.is_service) return false;
+        const label = `${p?.name || ''} ${p?.category || ''}`.toUpperCase();
+        return !label.includes('DELIVERY') && !label.includes('DESPACHO');
+    });
+    const currentProducts = goodsOnlyProducts.slice(indexOfFirstProduct, indexOfLastProduct);
+    const productTotalPages = Math.max(1, Math.ceil(goodsOnlyProducts.length / productsPerPage));
 
     // 🚀 OPTIMIZACIÓN DE CÁLCULO: Los totales solo se procesan si el carrito cambia
     const { totalCartUSD, totalCartVES } = useMemo(() => {

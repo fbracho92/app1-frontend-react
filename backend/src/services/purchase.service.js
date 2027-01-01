@@ -69,6 +69,9 @@ const createPurchase = async (data, empresaId) => {
                 `UPDATE products SET stock = stock + $1, last_stock_update = CURRENT_TIMESTAMP WHERE id = $2 AND empresa_id = $3 RETURNING stock`, 
                 [qty, item.product_id, empresaId]
             );
+            if (updateRes.rowCount === 0) {
+                throw new Error(`No se pudo actualizar el stock del producto ID ${item.product_id}.`);
+            }
             const finalStock = updateRes.rows[0].stock;
 
             // D. Registrar Movimiento en Kardex con integridad total (Incluyendo costo y nuevo stock)

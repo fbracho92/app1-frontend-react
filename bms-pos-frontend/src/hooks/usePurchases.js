@@ -150,8 +150,9 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
             if (onGlobalUpdate) onGlobalUpdate();
 
         } catch (error) {
-            console.error(error); // Ver error detallado en consola
-            Swal.fire('Error', 'No se pudo registrar la compra', 'error');
+            console.error(error);
+            const msg = error.response?.data?.message || error.response?.data?.error || 'No se pudo registrar la compra';
+            Swal.fire('Error', msg, 'error');
         }
     };
 
