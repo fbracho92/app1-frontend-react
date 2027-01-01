@@ -150,9 +150,19 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
             // 1. CORRECCIÓN DE URL:
             // Usamos `${API_URL}/purchases` directamente.
             // (Quitamos el extra "/api" porque API_URL ya lo incluye)
-            await PurchaseService.create(payload);
+            const res = await PurchaseService.create(payload);
+            const warnings = res?.data?.kardex_warnings || [];
 
-            Swal.fire('Éxito', 'Compra registrada e inventario actualizado', 'success');
+            if (warnings.length > 0) {
+                await Swal.fire({
+                    icon: 'warning',
+                    title: 'Compra registrada con alerta de Kardex',
+                    text: `El stock se actualizó, pero se detectó un desfase histórico en ${warnings.length} ítem(s) del Kardex. Revisa el historial para conciliar.`,
+                    customClass: { popup: 'rounded-[2rem]' }
+                });
+            } else {
+                Swal.fire('Éxito', 'Compra registrada e inventario actualizado', 'success');
+            }
 
             // Limpieza del formulario
             setPurchaseCart([]);

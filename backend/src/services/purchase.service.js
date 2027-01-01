@@ -44,6 +44,7 @@ const createPurchase = async (data, empresaId) => {
         let ivaUsd = 0;
 
         const enrichedItems = [];
+        const kardexWarnings = [];
         for (const item of items) {
             const qty = parseFloat(item.quantity) || 0;
             const costUsd = parseFloat(item.cost_usd) || 0;
@@ -138,7 +139,23 @@ const createPurchase = async (data, empresaId) => {
             if (updateRes.rowCount === 0) {
                 throw new Error(`No se pudo actualizar el stock del producto ID ${item.product_id}.`);
             }
-            const finalStock = updateRes.rows[0].stock;
+            const finalStock = parseFloat(updateRes.rows[0].stock);
+
+            // 🛡️ BLINDAJE KARDEX: Detectar quiebre histórico en la cadena de saldos
+            const lastMovRes = await client.query(
+                `SELECT new_stock FROM inventory_movements WHERE product_id = $1 AND empresa_id = $2 ORDER BY id DESC LIMIT 1`,
+                [item.product_id, empresaId]
+            );
+            const prevNewStock = lastMovRes.rowCount > 0 ? parseFloat(lastMovRes.rows[0].new_stock) : null;
+            const expectedPrevStock = Number((finalStock - qty).toFixed(3));
+            if (prevNewStock !== null && Math.abs(prevNewStock - expectedPrevStock) > 0.001) {
+                kardexWarnings.push({
+                    product_id: item.product_id,
+                    previous_kardex_balance: prevNewStock,
+                    expected_previous_balance: expectedPrevStock,
+                    new_stock: finalStock
+                });
+            }
 
             // D. Registrar Movimiento en Kardex con integridad total (Incluyendo costo y nuevo stock)
             // 🚨 SAAS: Inyectamos el empresa_id ($6)
@@ -149,7 +166,11 @@ const createPurchase = async (data, empresaId) => {
         }
 
         await client.query('COMMIT');
-        return { success: true, message: 'Compra registrada e inventario actualizado' };
+        return {
+            success: true,
+            message: 'Compra registrada e inventario actualizado',
+            kardex_warnings: kardexWarnings
+        };
 
     } catch (err) {
         await client.query('ROLLBACK');
