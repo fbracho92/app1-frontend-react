@@ -62,8 +62,8 @@ export const PurchasesView = memo(({
     }, [purchaseCart, bcvRate]);
 
     return (
-        /* 🛡️ CONTENEDOR PRINCIPAL: Estandarizado al fondo corporativo */
-        <div className="flex flex-col h-full bg-slate-50/30 p-4 md:p-8 overflow-hidden animate-fade-in">
+        /* 🛡️ CONTENEDOR PRINCIPAL: Estandarizado al fondo corporativo con scroll seguro */
+        <div className="flex flex-col h-full bg-slate-50/30 p-4 md:p-6 overflow-y-auto custom-scrollbar animate-fade-in">
 
             {/* HEADER RESPONSIVE DE IMPACTO */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-4 md:mb-6 shrink-0 mt-2 md:mt-0">
@@ -263,10 +263,10 @@ export const PurchasesView = memo(({
             </div>
 
             {/* 2. CONTENEDOR FLEXIBLE (BUSCADOR E ITEMS) */}
-            <div className="flex flex-col lg:flex-row gap-6 flex-1 min-h-0">
+            <div className="flex flex-col lg:flex-row gap-6 flex-1 min-h-[420px]">
                 
                 {/* --- LADO IZQUIERDO: CATÁLOGO DE PRODUCTOS E INSUMOS --- */}
-                <div className="w-full lg:w-1/2 bg-white/80 backdrop-blur-xl rounded-[2rem] shadow-sm border border-slate-200/60 flex flex-col h-full relative z-10 min-h-[300px] lg:min-h-0 overflow-hidden">
+                <div className="w-full lg:w-1/2 bg-white/80 backdrop-blur-xl rounded-[2rem] shadow-sm border border-slate-200/60 flex flex-col relative z-10 min-h-[360px] lg:min-h-[420px] overflow-hidden">
                     <div className="p-4 md:p-5 pb-0 shrink-0">
                         <div className="flex justify-between items-center mb-4">
                             {/* 🚀 FIX SEMÁNTICO: Título inclusivo */}
@@ -364,14 +364,14 @@ export const PurchasesView = memo(({
                 </div>
 
                 {/* --- LADO DERECHO: CARRITO Y TOTALES --- */}
-                <div ref={itemsSectionRef} className="w-full lg:w-1/2 bg-white/80 backdrop-blur-xl rounded-[2rem] shadow-sm border border-slate-200/60 p-4 md:p-5 flex flex-col h-full relative z-10 min-h-[300px] lg:min-h-0 scroll-mt-4">
+                <div ref={itemsSectionRef} className="w-full lg:w-1/2 bg-white/80 backdrop-blur-xl rounded-[2rem] shadow-sm border border-slate-200/60 p-4 md:p-5 flex flex-col justify-between relative z-10 min-h-[360px] lg:min-h-[420px] scroll-mt-4">
                     
-                    <h3 className="font-black text-slate-800 tracking-tight mb-4 flex justify-between items-end shrink-0">
-                        <span>Ítems a Recibir</span>
+                    <h3 className="font-black text-slate-800 tracking-tight mb-3 flex justify-between items-end shrink-0">
+                        <span>Ítems a Recibir ({purchaseCart?.length || 0})</span>
                         <span className="text-slate-500 text-[10px] md:text-xs font-bold uppercase tracking-widest bg-slate-100 px-2 py-1 rounded-md border border-slate-200/60">Tasa: {bcvRate || 1} Bs/$</span>
                     </h3>
 
-                    <div className="flex-1 min-h-[160px] max-h-[280px] overflow-y-auto mb-4 pr-1 custom-scrollbar">
+                    <div className="flex-1 min-h-[140px] max-h-[260px] overflow-y-auto mb-4 pr-1 custom-scrollbar">
                         {(!purchaseCart || purchaseCart.length === 0) ? (
                             <div className="h-full flex flex-col items-center justify-center text-slate-400 opacity-60">
                                 <span className="text-5xl mb-3 grayscale">🛒</span>
