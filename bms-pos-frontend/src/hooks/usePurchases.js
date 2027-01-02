@@ -162,6 +162,26 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
         }
     };
     
+    // ↩ Iniciar Nota de Crédito desde una factura sin arrastrar número/control ni retención
+    const startCreditNoteFromPurchase = (purchase, setPurchaseTab) => {
+        if (!purchase) return;
+        setPurchaseForm((prev) => ({
+            ...prev,
+            provider_id: purchase.provider_id,
+            document_type: 'NOTA_CREDITO',
+            affected_invoice_number: purchase.invoice_number || '',
+            invoice_number: '',
+            control_number: '',
+            retention_percent: '0',
+            retention_number: '',
+            retention_date: '',
+            iva_retained_ves: ''
+        }));
+        if (typeof setPurchaseTab === 'function') {
+            setPurchaseTab('NEW');
+        }
+    };
+
     // 🛡️ Agregar item al "Carrito de Compra" (Blindado contra Stale Closures)
     const addToPurchaseCart = (product, quantity, costUsd) => {
         setPurchaseCart(prevCart => {
@@ -248,14 +268,14 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
                     .map((w) => {
                         const prod = products.find((p) => Number(p.id) === Number(w.product_id));
                         const nombre = prod?.name || `ID ${w.product_id}`;
-                        return `• ${nombre}: BD ${w.previous_kardex_balance} vs esperado ${w.expected_previous_balance}`;
+                        return `<li><strong>${nombre}</strong>: BD ${w.previous_kardex_balance} vs esperado ${w.expected_previous_balance}</li>`;
                     })
-                    .join('\n');
+                    .join('');
 
                 await Swal.fire({
                     icon: 'warning',
                     title: 'Compra registrada con alerta de Kardex',
-                    text: `El stock se actualizó, pero hay desfase histórico en ${warnings.length} ítem(s):\n${detalleItems}`,
+                    html: `<p class="text-sm text-slate-600 mb-2">El stock se actualizó, pero hay desfase histórico en ${warnings.length} ítem(s):</p><ul class="text-left text-xs space-y-1">${detalleItems}</ul>`,
                     customClass: { popup: 'rounded-[2rem]' }
                 });
             } else {

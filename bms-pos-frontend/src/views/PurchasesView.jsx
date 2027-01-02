@@ -84,6 +84,32 @@ export const PurchasesView = memo(({
         };
     }, [purchaseCart, bcvRate]);
 
+    // 🛡️ UX PRO: Motivo exacto por el que el botón PROCESAR RECEPCIÓN está bloqueado
+    const submitBlockReason = useMemo(() => {
+        const docType = String(purchaseForm?.document_type || 'FACTURA').toUpperCase();
+        const inv = String(purchaseForm?.invoice_number || '').trim();
+        const ctrl = String(purchaseForm?.control_number || '').trim();
+        const aff = String(purchaseForm?.affected_invoice_number || '').trim();
+        const retPct = Number(purchaseForm?.retention_percent || 0);
+
+        if (!purchaseForm?.provider_id) return 'Selecciona un proveedor.';
+        if (!inv) return 'Indica el número de documento / factura.';
+        if (!ctrl) return 'Indica el número de control SENIAT.';
+        if (duplicateInvoiceWarning) return duplicateInvoiceWarning;
+        if (docType === 'NOTA_CREDITO' && !aff) {
+            return 'La Nota de Crédito exige la factura afectada.';
+        }
+        if ((docType === 'NOTA_CREDITO' || docType === 'NOTA_DEBITO') && aff && inv.replace(/^0+/, '') === aff.replace(/^0+/, '')) {
+            return 'El número de N/C o N/D no puede ser igual a la factura afectada.';
+        }
+        if (retPct > 0 && !String(purchaseForm?.retention_number || '').trim()) {
+            return 'Indica el número de comprobante de retención IVA.';
+        }
+        if (!purchaseCart?.length) return 'Agrega al menos 1 ítem a recibir.';
+        if (!(Number(bcvRate) > 0)) return 'Tasa BCV no disponible para convertir a Bs.';
+        return '';
+    }, [purchaseForm, duplicateInvoiceWarning, purchaseCart, bcvRate]);
+
     return (
         /* 🛡️ CONTENEDOR PRINCIPAL: Estandarizado al fondo corporativo con scroll seguro */
         <div className="flex flex-col h-full bg-slate-50/30 p-4 md:p-6 overflow-y-auto custom-scrollbar animate-fade-in">
@@ -765,18 +791,16 @@ export const PurchasesView = memo(({
                         <Button 
                             variant="primary" 
                             onClick={handleProcessPurchase}
-                            disabled={
-                                !purchaseCart?.length ||
-                                !purchaseForm?.provider_id ||
-                                !String(purchaseForm?.invoice_number || '').trim() ||
-                                Boolean(duplicateInvoiceWarning) ||
-                                (String(purchaseForm?.document_type || 'FACTURA').toUpperCase() === 'NOTA_CREDITO' && !String(purchaseForm?.affected_invoice_number || '').trim()) ||
-                                (Number(purchaseForm?.retention_percent || 0) > 0 && !String(purchaseForm?.retention_number || '').trim())
-                            }
+                            disabled={Boolean(submitBlockReason)}
                             className="w-full mt-4 text-sm md:text-base !bg-white !text-slate-900 hover:!bg-slate-100 !rounded-xl font-black uppercase tracking-widest shadow-md active:scale-95 transition-all outline-none border-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
                         >
                             PROCESAR RECEPCIÓN
                         </Button>
+                        {submitBlockReason && (
+                            <p className="mt-2 text-[11px] text-amber-200 font-semibold text-center relative z-10">
+                                ⚠️ {submitBlockReason}
+                            </p>
+                        )}
                     </div>
                 </div>
             </div>
@@ -836,17 +860,25 @@ export const PurchasesView = memo(({
                             <button
                                 type="button"
                                 onClick={() => {
-                                    setPurchaseForm((prev) => ({
-                                        ...prev,
-                                        provider_id: selectedPurchase.provider_id,
-                                        document_type: 'NOTA_CREDITO',
-                                        affected_invoice_number: selectedPurchase.invoice_number || '',
-                                        invoice_number: '',
-                                        control_number: ''
-                                    }));
+                                    if (typeof startCreditNoteFromPurchase === 'function') {
+                                        startCreditNoteFromPurchase(selectedPurchase, setPurchaseTab);
+                                    } else {
+                                        setPurchaseForm((prev) => ({
+                                            ...prev,
+                                            provider_id: selectedPurchase.provider_id,
+                                            document_type: 'NOTA_CREDITO',
+                                            affected_invoice_number: selectedPurchase.invoice_number || '',
+                                            invoice_number: '',
+                                            control_number: '',
+                                            retention_percent: '0',
+                                            retention_number: '',
+                                            retention_date: '',
+                                            iva_retained_ves: ''
+                                        }));
+                                        setPurchaseTab('NEW');
+                                    }
                                     setProviderFilter(selectedPurchase.provider_name || '');
                                     setSelectedPurchase(null);
-                                    setPurchaseTab('NEW');
                                 }}
                                 className="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 font-bold text-xs border border-rose-200 hover:bg-rose-100"
                             >

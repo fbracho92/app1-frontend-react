@@ -63,7 +63,30 @@ const createPurchase = async (data, empresaId) => {
             const normDoc = normalizedInv.replace(/^0+/, '') || '0';
             const normAff = affectedInvoice.replace(/^0+/, '') || '0';
             if (normDoc === normAff) {
-                throw new Error("El número de Nota de Crédito/Débito no puede ser igual al de la factura afectada.");
+                const err = new Error("El número de Nota de Crédito/Débito no puede ser igual al de la factura afectada.");
+                err.status = 409;
+                throw err;
+            }
+
+            if (normalizedCtrl) {
+                const refPurchase = await client.query(
+                    `SELECT control_number
+                     FROM purchases
+                     WHERE empresa_id = $1
+                       AND provider_id = $2
+                       AND document_type = 'FACTURA'
+                       AND LTRIM(invoice_number, '0') = LTRIM($3, '0')
+                     LIMIT 1`,
+                    [empresaId, provider_id, affectedInvoice]
+                );
+                const canonCtrl = (v) => String(v || '').replace(/\D+/g, '').replace(/^0+/, '');
+                const refCtrlCanon = canonCtrl(refPurchase.rows[0]?.control_number);
+                const newCtrlCanon = canonCtrl(normalizedCtrl);
+                if (refCtrlCanon && newCtrlCanon && refCtrlCanon === newCtrlCanon) {
+                    const err = new Error("El número de control de la Nota de Crédito/Débito no puede ser igual al de la factura afectada.");
+                    err.status = 409;
+                    throw err;
+                }
             }
         }
 

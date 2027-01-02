@@ -1032,10 +1032,12 @@ export const exportSalesBookExcel = async (reportDateRange, ReportService, ident
 
 // --- LIBRO DE COMPRAS SENIAT (NORMALIZACIÓN CONTABLE UX PRO) ---
 const normalizeRif = (rif) => {
-    const clean = sanitizePDF(rif || 'S/R').replace(/\s+/g, '');
-    const m = clean.match(/^([VEJGCP])[-]?(\d+)[-]?(\d?)$/i);
-    if (!m) return clean || 'S/R';
-    return m[3] ? `${m[1].toUpperCase()}-${m[2]}-${m[3]}` : `${m[1].toUpperCase()}-${m[2]}`;
+    const clean = sanitizePDF(rif || 'S/R')
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '');
+    const m = clean.match(/^([VEJGCP])0*(\d+?)([0-9K])?$/);
+    if (!m) return sanitizePDF(rif || 'S/R').replace(/-+$/g, '') || 'S/R';
+    return m[3] ? `${m[1]}-${m[2]}-${m[3]}` : `${m[1]}-${m[2]}`;
 };
 
 const round2 = (val) => Number((Number(val) || 0).toFixed(2));
@@ -1058,7 +1060,8 @@ const buildPurchaseBookDataset = (purchases = []) => {
         const exentoBs = round2(p.subtotal_exempt_ves || 0);
         const baseBs = round2(p.base_taxable_ves || 0);
         const ivaBs = round2(p.iva_ves || 0);
-        const retBs = round2(p.iva_retained_ves || 0);
+        const rawRetBs = round2(p.iva_retained_ves || 0);
+        const retBs = isNC ? -Math.abs(rawRetBs) : rawRetBs;
         const totalBs = round2(p.total_ves ?? p.total_amount_bs ?? (exentoBs + baseBs + ivaBs));
         const pctRet = Number(p.retention_percent || 0);
         const alicuota = baseBs !== 0 || ivaBs !== 0 ? '16%' : '0%';
@@ -1172,8 +1175,8 @@ export const printPurchaseBookPDF = async (reportDateRange, ReportService, ident
                 ['Compras Internas No Gravadas (Exentas)', formatBs(totals.exento), '0,00'],
                 ['Compras Internas Gravadas - Alicuota General (16%)', formatBs(totals.base16), formatBs(totals.iva16)],
                 ['SUBTOTAL COMPRAS Y CREDITO FISCAL', formatBs(totals.exento + totals.base16), formatBs(totals.iva16)],
-                ['(-) Retenciones IVA Practicadas / Declaradas', '0,00', totals.ivaRetenido > 0 ? `-${formatBs(totals.ivaRetenido)}` : '0,00'],
-                ['(=) TOTAL COMPRAS NETAS (Bs)', formatBs(totals.total), formatBs(totals.creditoFiscalNeto)]
+                ['(-) Retenciones IVA Practicadas / Declaradas', '0,00', totals.ivaRetenido !== 0 ? formatBs(-Math.abs(totals.ivaRetenido)) : '0,00'],
+                ['(=) TOTAL COMPRAS NETAS (BASE / CREDITO)', formatBs(totals.exento + totals.base16), formatBs(totals.creditoFiscalNeto)]
             ],
             theme: 'grid',
             styles: { fontSize: 8, cellPadding: 2 },
@@ -1253,8 +1256,9 @@ export const exportPurchaseBookExcel = async (reportDateRange, ReportService, id
                         <tr><td>Compras Internas No Gravadas (Exentas)</td><td class="num">${fmtNum(totals.exento)}</td><td class="num">0,00</td></tr>
                         <tr><td>Compras Internas Gravadas - Alicuota General (16%)</td><td class="num">${fmtNum(totals.base16)}</td><td class="num">${fmtNum(totals.iva16)}</td></tr>
                         <tr class="bold"><td>SUBTOTAL COMPRAS Y CREDITO FISCAL</td><td class="num">${fmtNum(totals.exento + totals.base16)}</td><td class="num">${fmtNum(totals.iva16)}</td></tr>
-                        <tr><td>(-) Retenciones IVA Practicadas / Declaradas</td><td class="num">0,00</td><td class="num">${totals.ivaRetenido > 0 ? `-${fmtNum(totals.ivaRetenido)}` : '0,00'}</td></tr>
-                        <tr class="bold"><td>(=) TOTAL COMPRAS NETAS (Bs)</td><td class="num">${fmtNum(totals.total)}</td><td class="num">${fmtNum(totals.creditoFiscalNeto)}</td></tr>
+                        <tr><td>(-) Retenciones IVA Practicadas / Declaradas</td><td class="num">0,00</td><td class="num">${totals.ivaRetenido !== 0 ? fmtNum(-Math.abs(totals.ivaRetenido)) : '0,00'}</td></tr>
+                        <tr class="bold"><td>(=) TOTAL COMPRAS NETAS (BASE / CREDITO)</td><td class="num">${fmtNum(totals.exento + totals.base16)}</td><td class="num">${fmtNum(totals.creditoFiscalNeto)}</td></tr>
+                        <tr><td>Total Documentos (Exento + Base + IVA)</td><td class="num">${fmtNum(totals.total)}</td><td class="num">0,00</td></tr>
                     </tbody>
                 </table>
             </body></html>`;
