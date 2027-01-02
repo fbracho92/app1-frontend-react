@@ -244,10 +244,18 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
             const warnings = res?.data?.kardex_warnings || [];
 
             if (warnings.length > 0) {
+                const detalleItems = warnings
+                    .map((w) => {
+                        const prod = products.find((p) => Number(p.id) === Number(w.product_id));
+                        const nombre = prod?.name || `ID ${w.product_id}`;
+                        return `• ${nombre}: BD ${w.previous_kardex_balance} vs esperado ${w.expected_previous_balance}`;
+                    })
+                    .join('\n');
+
                 await Swal.fire({
                     icon: 'warning',
                     title: 'Compra registrada con alerta de Kardex',
-                    text: `El stock se actualizó, pero se detectó un desfase histórico en ${warnings.length} ítem(s) del Kardex. Revisa el historial para conciliar.`,
+                    text: `El stock se actualizó, pero hay desfase histórico en ${warnings.length} ítem(s):\n${detalleItems}`,
                     customClass: { popup: 'rounded-[2rem]' }
                 });
             } else {
@@ -292,6 +300,6 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
         filteredPurchaseProducts,
         duplicateInvoiceWarning,
         fetchProviders, handleSaveProvider,
-        addToPurchaseCart, handleProcessPurchase
+        addToPurchaseCart, handleProcessPurchase, startCreditNoteFromPurchase
     };
 };

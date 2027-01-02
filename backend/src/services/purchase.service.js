@@ -50,8 +50,34 @@ const createPurchase = async (data, empresaId) => {
         }
 
         const affectedInvoice = String(affected_invoice_number || '').trim() || null;
+        const normalizedInv = String(invoice_number || '').trim();
+        const normalizedCtrl = String(control_number || '').trim();
+
+        if (!normalizedInv) {
+            throw new Error("Debe indicar el número de documento fiscal.");
+        }
         if (docType === 'NOTA_CREDITO' && !affectedInvoice) {
             throw new Error("La Nota de Crédito requiere el número de factura afectada");
+        }
+        if ((docType === 'NOTA_CREDITO' || docType === 'NOTA_DEBITO') && affectedInvoice) {
+            const normDoc = normalizedInv.replace(/^0+/, '') || '0';
+            const normAff = affectedInvoice.replace(/^0+/, '') || '0';
+            if (normDoc === normAff) {
+                throw new Error("El número de Nota de Crédito/Débito no puede ser igual al de la factura afectada.");
+            }
+        }
+
+        const dupPurchase = await client.query(
+            `SELECT id FROM purchases
+             WHERE empresa_id = $1
+               AND provider_id = $2
+               AND document_type = $3
+               AND LTRIM(invoice_number, '0') = LTRIM($4, '0')
+             LIMIT 1`,
+            [empresaId, provider_id, docType, normalizedInv]
+        );
+        if (dupPurchase.rows.length > 0) {
+            throw new Error(`Ya existe un(a) ${docType} con el número ${normalizedInv} para este proveedor.`);
         }
 
         const sign = docType === 'NOTA_CREDITO' ? -1 : 1;
@@ -136,7 +162,7 @@ const createPurchase = async (data, empresaId) => {
             )
             RETURNING id
         `, [
-            provider_id, invoice_number, control_number, purchase_date,
+            provider_id, normalizedInv, normalizedCtrl || null, purchase_date,
             totalUsd.toFixed(2), totalBs.toFixed(2), rateSnapshot, empresaId,
             docType, affectedInvoice, rateSnapshot,
             subtotalExemptUsd.toFixed(2), baseTaxableUsd.toFixed(2), ivaUsd.toFixed(2), totalBs.toFixed(2),
@@ -163,7 +189,7 @@ const createPurchase = async (data, empresaId) => {
             const deltaQty = roundHalfUp(qty * sign, 3);
             const movType = docType === 'NOTA_CREDITO' ? 'OUT' : 'IN';
             const movReason = docType === 'NOTA_CREDITO' ? 'NC_COMPRA' : (docType === 'NOTA_DEBITO' ? 'ND_COMPRA' : 'COMPRA');
-            const docRef = `${docType} #${invoice_number}`;
+            const docRef = `${docType} #${normalizedInv}`;
 
             // B. BLINDAJE SENIOR: Registrar Lote para permitir salida por vencimiento (FEFO)
             await client.query(`
