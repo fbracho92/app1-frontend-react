@@ -485,9 +485,16 @@ export const PurchasesView = memo(({
 
                 {/* FILA FISCAL INTELIGENTE: Muestra solo los campos que aplican */}
                 <div className="flex flex-col gap-3 mt-4 pt-4 border-t border-slate-100">
-                    {purchaseForm?.document_type === 'NOTA_CREDITO' && purchaseForm?.affected_invoice_number && (
-                        <div className="px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center justify-between">
+                    {purchaseForm?.document_type === 'NOTA_CREDITO' && String(purchaseForm?.affected_invoice_number || '').trim() !== '' && (
+                        <div className="px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center justify-between gap-3">
                             <span>↩ Emitiendo Nota de Crédito sobre Factura #{purchaseForm.affected_invoice_number} — selecciona los ítems a devolver.</span>
+                            <button
+                                type="button"
+                                onClick={() => setPurchaseForm(prev => ({ ...prev, affected_invoice_number: '' }))}
+                                className="text-[11px] underline hover:text-rose-900 shrink-0"
+                            >
+                                Quitar referencia
+                            </button>
                         </div>
                     )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
@@ -500,8 +507,10 @@ export const PurchasesView = memo(({
                                     setPurchaseForm(prev => ({
                                         ...prev,
                                         document_type: nextType,
-                                        affected_invoice_number: nextType === 'FACTURA' ? '' : prev.affected_invoice_number,
-                                        ...(nextType !== 'FACTURA' ? { retention_percent: '0', retention_number: '', retention_date: '', iva_retained_ves: '' } : {})
+                                        affected_invoice_number: '',
+                                        ...(nextType !== 'FACTURA'
+                                            ? { retention_percent: '0', retention_number: '', retention_date: '', iva_retained_ves: '' }
+                                            : {})
                                     }));
                                 }}
                                 className="h-[46px] px-3 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 shadow-sm outline-none"
@@ -782,6 +791,7 @@ export const PurchasesView = memo(({
                                 </h4>
                                 <p className="text-xs text-slate-500 font-mono">
                                     {selectedPurchase.provider_name} ({selectedPurchase.provider_rif || 'S/R'}) • Control: {selectedPurchase.control_number || 'S/C'}
+                                    {selectedPurchase.affected_invoice_number ? ` • Afecta: #${selectedPurchase.affected_invoice_number}` : ''}
                                 </p>
                             </div>
                             <button type="button" onClick={() => setSelectedPurchase(null)} className="text-slate-400 hover:text-rose-600 font-black">✕</button>
@@ -842,6 +852,36 @@ export const PurchasesView = memo(({
                             >
                                 ↩ Emitir Nota de Crédito
                             </button>
+                            ) : selectedPurchase.affected_invoice_number ? (
+                                <button
+                                    type="button"
+                                    onClick={async () => {
+                                        const targetInv = String(selectedPurchase.affected_invoice_number).trim();
+                                        const found = (Array.isArray(purchasesHistory) ? purchasesHistory : []).find(
+                                            (row) => String(row?.invoice_number || '').trim() === targetInv
+                                                && String(row?.provider_id) === String(selectedPurchase.provider_id)
+                                        );
+                                        if (!found) {
+                                            return Swal.fire('Referencia', `Factura afectada #${targetInv} no está en el rango cargado.`, 'info');
+                                        }
+                                        setSelectedPurchase(found);
+                                        setPurchaseItemsDetail([]);
+                                        if (PurchaseService?.getOne) {
+                                            setLoadingDetail(true);
+                                            try {
+                                                const res = await PurchaseService.getOne(found.id);
+                                                setPurchaseItemsDetail(Array.isArray(res?.data?.items) ? res.data.items : []);
+                                            } catch (e) {
+                                                console.error(e);
+                                            } finally {
+                                                setLoadingDetail(false);
+                                            }
+                                        }
+                                    }}
+                                    className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs border border-slate-200 hover:bg-slate-200"
+                                >
+                                    🔎 Ver Factura #{selectedPurchase.affected_invoice_number}
+                                </button>
                             ) : <div />}
                             <button type="button" onClick={() => setSelectedPurchase(null)} className="px-5 py-2 rounded-xl bg-slate-800 text-white font-bold text-xs">
                                 Cerrar
