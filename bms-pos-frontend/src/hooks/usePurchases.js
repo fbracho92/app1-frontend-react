@@ -99,7 +99,7 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
 
         setDuplicateInvoiceWarning(
             exists
-                ? 'Ya existe una compra registrada con ese número de factura para este proveedor.'
+                ? `Ya existe un(a) ${docType} con ese número para este proveedor.`
                 : ''
         );
     }, [purchaseForm?.provider_id, purchaseForm?.document_type, purchaseForm?.invoice_number, purchasesHistory]);

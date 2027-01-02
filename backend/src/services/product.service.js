@@ -186,7 +186,7 @@ const registerMovement = async (data, empresaId) => {
 
 const getHistory = async (id, empresaId) => {
     // 🚨 SAAS: Aislado por empresa
-    const res = await pool.query(`SELECT * FROM inventory_movements WHERE product_id = $1 AND empresa_id = $2 ORDER BY created_at DESC LIMIT 50`, [id, empresaId]);
+    const res = await pool.query(`SELECT * FROM inventory_movements WHERE product_id = $1 AND empresa_id = $2 ORDER BY created_at DESC, id DESC LIMIT 50`, [id, empresaId]);
     return res.rows;
 };
 

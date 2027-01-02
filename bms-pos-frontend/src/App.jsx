@@ -531,7 +531,8 @@ const {
      purchaseForm, setPurchaseForm, providerFilter, setProviderFilter,
      showProviderModal, setShowProviderModal, filteredPurchaseProducts,
      duplicateInvoiceWarning,
-     fetchProviders, handleSaveProvider, addToPurchaseCart, handleProcessPurchase
+     fetchProviders, handleSaveProvider, addToPurchaseCart, handleProcessPurchase,
+     startCreditNoteFromPurchase
  } = usePurchases({ bcvRate, products, onGlobalUpdate: () => fetchData() });
 
     const fetchSalesDetail = async (termInput) => {
@@ -1564,6 +1565,7 @@ const {
                     addToPurchaseCart={addToPurchaseCart}
                     handleProcessPurchase={handleProcessPurchase}
                     handleSaveProvider={handleSaveProvider}
+                    startCreditNoteFromPurchase={startCreditNoteFromPurchase}
                     bcvRate={bcvRate}
                     formatUSD={formatUSD}
                     formatBs={formatBs}

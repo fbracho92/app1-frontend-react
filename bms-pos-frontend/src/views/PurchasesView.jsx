@@ -25,7 +25,7 @@ export const PurchasesView = memo(({
     setSearchTerm, debouncedSearchTerm,
     filteredPurchaseProducts,
     duplicateInvoiceWarning,
-    addToPurchaseCart, handleProcessPurchase, handleSaveProvider,
+    addToPurchaseCart, handleProcessPurchase, handleSaveProvider, startCreditNoteFromPurchase,
     
     // Utilidades globales
     bcvRate, formatUSD, formatBs,
@@ -770,7 +770,7 @@ export const PurchasesView = memo(({
                                 !purchaseForm?.provider_id ||
                                 !String(purchaseForm?.invoice_number || '').trim() ||
                                 Boolean(duplicateInvoiceWarning) ||
-                                (String(purchaseForm?.document_type || 'FACTURA') === 'NOTA_CREDITO' && !String(purchaseForm?.affected_invoice_number || '').trim()) ||
+                                (String(purchaseForm?.document_type || 'FACTURA').toUpperCase() === 'NOTA_CREDITO' && !String(purchaseForm?.affected_invoice_number || '').trim()) ||
                                 (Number(purchaseForm?.retention_percent || 0) > 0 && !String(purchaseForm?.retention_number || '').trim())
                             }
                             className="w-full mt-4 text-sm md:text-base !bg-white !text-slate-900 hover:!bg-slate-100 !rounded-xl font-black uppercase tracking-widest shadow-md active:scale-95 transition-all outline-none border-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
