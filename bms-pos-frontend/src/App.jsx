@@ -1553,6 +1553,8 @@ const {
                     providers={providers}
                     purchasesHistory={purchasesHistory}
                     PurchaseService={PurchaseService}
+                    fetchProviders={fetchProviders}
+                    isSpecialTaxpayer={Boolean(tenantBrand?.isRetentionAgent || tenantBrand?.isSpecialTaxpayer)}
                     showProviderModal={showProviderModal}
                     setShowProviderModal={setShowProviderModal}
                     setSearchTerm={setSearchTerm}

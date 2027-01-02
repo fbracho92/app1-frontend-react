@@ -19,6 +19,8 @@ export const PurchasesView = memo(({
     providers,
     purchasesHistory = [],
     PurchaseService,
+    fetchProviders,
+    isSpecialTaxpayer = false,
     showProviderModal, setShowProviderModal,
     setSearchTerm, debouncedSearchTerm,
     filteredPurchaseProducts,
@@ -42,6 +44,15 @@ export const PurchasesView = memo(({
     const [purchaseTab, setPurchaseTab] = useState('HISTORY');
     const [historyFilter, setHistoryFilter] = useState('ALL');
     const [historySearch, setHistorySearch] = useState('');
+    const [historyDateRange, setHistoryDateRange] = useState(() => {
+        const now = new Date();
+        const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+        return {
+            start: firstDay.toISOString().split('T')[0],
+            end: now.toISOString().split('T')[0]
+        };
+    });
+    const [showRetentionFields, setShowRetentionFields] = useState(Boolean(isSpecialTaxpayer));
     const [selectedPurchase, setSelectedPurchase] = useState(null);
     const [purchaseItemsDetail, setPurchaseItemsDetail] = useState([]);
     const [loadingDetail, setLoadingDetail] = useState(false);
@@ -134,13 +145,41 @@ export const PurchasesView = memo(({
 
             {purchaseTab === 'HISTORY' ? (
                 <div className="bg-white rounded-[2rem] shadow-sm border border-slate-200/80 overflow-hidden flex flex-col flex-1 min-h-[420px]">
-                    <div className="p-4 border-b border-slate-100 bg-slate-50 flex flex-col lg:flex-row gap-3 justify-between items-center">
-                        <input
-                            placeholder="Buscar (Proveedor, RIF, Factura, Control, Ret.)..."
-                            value={historySearch}
-                            onChange={(e) => setHistorySearch(e.target.value)}
-                            className="w-full lg:w-96 h-10 px-4 rounded-xl border border-slate-200 bg-white text-sm outline-none"
-                        />
+                    <div className="p-4 border-b border-slate-100 bg-slate-50 flex flex-col xl:flex-row gap-3 justify-between items-center">
+                        <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto">
+                            <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm">
+                                <span className="text-[11px] font-bold text-slate-400 pl-2">Rango:</span>
+                                <input
+                                    type="date"
+                                    value={historyDateRange.start}
+                                    onChange={(e) => setHistoryDateRange(prev => ({ ...prev, start: e.target.value }))}
+                                    className="text-xs font-bold text-slate-700 outline-none bg-transparent cursor-pointer"
+                                />
+                                <span className="text-slate-300 font-bold">→</span>
+                                <input
+                                    type="date"
+                                    value={historyDateRange.end}
+                                    min={historyDateRange.start}
+                                    onChange={(e) => setHistoryDateRange(prev => ({ ...prev, end: e.target.value }))}
+                                    className="text-xs font-bold text-slate-700 outline-none bg-transparent cursor-pointer"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => fetchProviders && fetchProviders({ startDate: historyDateRange.start, endDate: historyDateRange.end })}
+                                    className="bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors"
+                                    title="Filtrar por rango de fechas"
+                                >
+                                    🔍
+                                </button>
+                            </div>
+
+                            <input
+                                placeholder="Buscar (Proveedor, RIF, Factura, Control, Ret.)..."
+                                value={historySearch}
+                                onChange={(e) => setHistorySearch(e.target.value)}
+                                className="w-full sm:w-80 h-10 px-4 rounded-xl border border-slate-200 bg-white text-sm outline-none"
+                            />
+                        </div>
                         <div className="flex flex-wrap gap-1.5 bg-white p-1 rounded-xl border border-slate-200 text-[11px] font-bold">
                             {[
                                 ['ALL', 'Todas'],
@@ -180,6 +219,9 @@ export const PurchasesView = memo(({
                                     const list = (Array.isArray(purchasesHistory) ? purchasesHistory : []).filter((p) => {
                                         const docType = String(p?.document_type || 'FACTURA').toUpperCase();
                                         const retPct = Number(p?.retention_percent || 0);
+                                        const pDate = p?.purchase_date ? String(p.purchase_date).split('T')[0] : '';
+                                        if (historyDateRange.start && pDate && pDate < historyDateRange.start) return false;
+                                        if (historyDateRange.end && pDate && pDate > historyDateRange.end) return false;
                                         if (historyFilter !== 'ALL' && historyFilter !== 'RET' && docType !== historyFilter) return false;
                                         if (historyFilter === 'RET' && retPct <= 0) return false;
                                         if (!q) return true;
@@ -372,57 +414,100 @@ export const PurchasesView = memo(({
                     />
                 </div>
 
-                {/* FILA FISCAL: NC/ND + RETENCIÓN IVA SENIAT */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mt-4 pt-4 border-t border-slate-100 items-end">
-                    <div className="flex flex-col">
-                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Tipo Documento</label>
-                        <select
-                            value={purchaseForm?.document_type || 'FACTURA'}
-                            onChange={(e) => setPurchaseForm({ ...purchaseForm, document_type: e.target.value })}
-                            className="h-[46px] px-3 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 shadow-sm outline-none"
-                        >
-                            <option value="FACTURA">FACTURA</option>
-                            <option value="NOTA_CREDITO">NOTA DE CRÉDITO (-)</option>
-                            <option value="NOTA_DEBITO">NOTA DE DÉBITO (+)</option>
-                        </select>
+                {/* FILA FISCAL INTELIGENTE: Muestra solo los campos que aplican */}
+                <div className="flex flex-col gap-3 mt-4 pt-4 border-t border-slate-100">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+                        <div className="flex flex-col">
+                            <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Tipo Documento</label>
+                            <select
+                                value={purchaseForm?.document_type || 'FACTURA'}
+                                onChange={(e) => {
+                                    const nextType = e.target.value;
+                                    setPurchaseForm(prev => ({
+                                        ...prev,
+                                        document_type: nextType,
+                                        affected_invoice_number: nextType === 'FACTURA' ? '' : prev.affected_invoice_number,
+                                        ...(nextType !== 'FACTURA' ? { retention_percent: '0', retention_number: '', retention_date: '', iva_retained_ves: '' } : {})
+                                    }));
+                                }}
+                                className="h-[46px] px-3 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 shadow-sm outline-none"
+                            >
+                                <option value="FACTURA">FACTURA</option>
+                                <option value="NOTA_CREDITO">NOTA DE CRÉDITO (-)</option>
+                                <option value="NOTA_DEBITO">NOTA DE DÉBITO (+)</option>
+                            </select>
+                        </div>
+
+                        {purchaseForm?.document_type !== 'FACTURA' && (
+                            <Input
+                                label={purchaseForm?.document_type === 'NOTA_CREDITO' ? 'Factura Afectada *' : 'Factura Afectada'}
+                                placeholder="Ej: 0000905"
+                                value={purchaseForm?.affected_invoice_number || ''}
+                                onChange={(e) => setPurchaseForm({ ...purchaseForm, affected_invoice_number: e.target.value })}
+                                className="!rounded-xl shadow-sm border-amber-300 bg-amber-50/40 font-mono"
+                            />
+                        )}
+
+                        {purchaseForm?.document_type === 'FACTURA' && (
+                            <div className="flex items-center h-[46px]">
+                                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 cursor-pointer select-none bg-slate-50 px-3 py-2.5 rounded-xl border border-slate-200">
+                                    <input
+                                        type="checkbox"
+                                        checked={showRetentionFields || Number(purchaseForm?.retention_percent || 0) > 0}
+                                        onChange={(e) => {
+                                            const checked = e.target.checked;
+                                            setShowRetentionFields(checked);
+                                            if (!checked) {
+                                                setPurchaseForm(prev => ({
+                                                    ...prev,
+                                                    retention_percent: '0',
+                                                    retention_number: '',
+                                                    retention_date: '',
+                                                    iva_retained_ves: ''
+                                                }));
+                                            } else if (Number(purchaseForm?.retention_percent || 0) === 0) {
+                                                setPurchaseForm(prev => ({ ...prev, retention_percent: '75' }));
+                                            }
+                                        }}
+                                        className="w-4 h-4 accent-indigo-600"
+                                    />
+                                    Aplicar Retención IVA (SPE)
+                                </label>
+                            </div>
+                        )}
                     </div>
 
-                    <Input
-                        label="Factura Afectada"
-                        placeholder="Req. en N/C"
-                        value={purchaseForm?.affected_invoice_number || ''}
-                        onChange={(e) => setPurchaseForm({ ...purchaseForm, affected_invoice_number: e.target.value })}
-                        className="!rounded-xl shadow-sm border-slate-200 font-mono"
-                    />
+                    {purchaseForm?.document_type === 'FACTURA' && (showRetentionFields || Number(purchaseForm?.retention_percent || 0) > 0) && (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-indigo-50/50 p-3 rounded-2xl border border-indigo-100 items-end">
+                            <div className="flex flex-col">
+                                <label className="text-[10px] font-black text-indigo-700 uppercase tracking-widest mb-1">% Retención IVA</label>
+                                <select
+                                    value={purchaseForm?.retention_percent || '75'}
+                                    onChange={(e) => setPurchaseForm({ ...purchaseForm, retention_percent: e.target.value })}
+                                    className="h-[46px] px-3 rounded-xl border border-indigo-200 bg-white text-sm font-bold text-slate-700 shadow-sm outline-none"
+                                >
+                                    <option value="75">75% (Contribuyente Normal)</option>
+                                    <option value="100">100% (Sin RIF / No Discrimina)</option>
+                                </select>
+                            </div>
 
-                    <div className="flex flex-col">
-                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">% Retención IVA</label>
-                        <select
-                            value={purchaseForm?.retention_percent || '0'}
-                            onChange={(e) => setPurchaseForm({ ...purchaseForm, retention_percent: e.target.value })}
-                            className="h-[46px] px-3 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 shadow-sm outline-none"
-                        >
-                            <option value="0">0% (Sin Retención)</option>
-                            <option value="75">75%</option>
-                            <option value="100">100%</option>
-                        </select>
-                    </div>
+                            <Input
+                                label="Nro Comprobante Ret. *"
+                                placeholder="Ej: 2027010001"
+                                value={purchaseForm?.retention_number || ''}
+                                onChange={(e) => setPurchaseForm({ ...purchaseForm, retention_number: e.target.value })}
+                                className="!rounded-xl shadow-sm border-indigo-200 bg-white font-mono"
+                            />
 
-                    <Input
-                        label="Nro Comprobante Ret."
-                        placeholder="Ej: 2027010001"
-                        value={purchaseForm?.retention_number || ''}
-                        onChange={(e) => setPurchaseForm({ ...purchaseForm, retention_number: e.target.value })}
-                        className="!rounded-xl shadow-sm border-slate-200 font-mono"
-                    />
-
-                    <Input
-                        label="Fecha Retención"
-                        type="date"
-                        value={purchaseForm?.retention_date || ''}
-                        onChange={(e) => setPurchaseForm({ ...purchaseForm, retention_date: e.target.value })}
-                        className="!rounded-xl shadow-sm border-slate-200"
-                    />
+                            <Input
+                                label="Fecha Retención"
+                                type="date"
+                                value={purchaseForm?.retention_date || ''}
+                                onChange={(e) => setPurchaseForm({ ...purchaseForm, retention_date: e.target.value })}
+                                className="!rounded-xl shadow-sm border-indigo-200 bg-white"
+                            />
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -663,6 +748,7 @@ export const PurchasesView = memo(({
                         </div>
 
                         <div className="flex flex-wrap justify-between items-center gap-2">
+                            {String(selectedPurchase.document_type || 'FACTURA').toUpperCase() === 'FACTURA' ? (
                             <button
                                 type="button"
                                 onClick={() => {
@@ -682,6 +768,7 @@ export const PurchasesView = memo(({
                             >
                                 ↩ Emitir Nota de Crédito
                             </button>
+                            ) : <div />}
                             <button type="button" onClick={() => setSelectedPurchase(null)} className="px-5 py-2 rounded-xl bg-slate-800 text-white font-bold text-xs">
                                 Cerrar
                             </button>
