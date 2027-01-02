@@ -203,8 +203,12 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
             return Swal.fire('Comprobante requerido', 'Indica el número de comprobante de retención de IVA.', 'warning');
         }
 
+        const rate = Number(bcvRate) || 0;
+        if (rate <= 0) {
+            return Swal.fire('Tasa BCV no disponible', 'No hay una tasa BCV válida (> 0) para convertir la operación a Bolívares.', 'error');
+        }
+
         try {
-            const rate = Number(bcvRate) || 0;
             const totalUsdCalc = purchaseCart.reduce(
                 (acc, item) => acc + ((parseFloat(item.quantity) || 0) * (parseFloat(item.cost_usd) || 0)),
                 0
@@ -221,10 +225,10 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
                 exchange_rate: rate,
                 bcv_rate_snapshot: rate,
                 total_ves: Number(totalVesCalc.toFixed(2)),
-                retention_number: purchaseForm.retention_number || null,
-                retention_date: purchaseForm.retention_date || null,
-                retention_percent: Number(purchaseForm.retention_percent || 0),
-                iva_retained_ves: Number(purchaseForm.iva_retained_ves || 0),
+                retention_number: retPct > 0 ? (String(purchaseForm.retention_number || '').trim() || null) : null,
+                retention_date: retPct > 0 ? (purchaseForm.retention_date || null) : null,
+                retention_percent: retPct,
+                iva_retained_ves: retPct > 0 ? Number(purchaseForm.iva_retained_ves || 0) : 0,
                 items: purchaseCart.map(item => ({
                     product_id: item.id,
                     quantity: item.quantity,

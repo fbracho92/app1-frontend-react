@@ -41,6 +41,9 @@ const createPurchase = async (data, empresaId) => {
         };
 
         const rateSnapshot = roundHalfUp(bcv_rate_snapshot ?? exchange_rate ?? 0, 4);
+        if (rateSnapshot <= 0) {
+            throw new Error("Tasa BCV inválida o en cero; no se puede registrar la compra.");
+        }
         const docType = String(document_type || 'FACTURA').toUpperCase().trim();
         if (!['FACTURA', 'NOTA_CREDITO', 'NOTA_DEBITO'].includes(docType)) {
             throw new Error("Tipo de documento fiscal no válido");
@@ -138,7 +141,10 @@ const createPurchase = async (data, empresaId) => {
             docType, affectedInvoice, rateSnapshot,
             subtotalExemptUsd.toFixed(2), baseTaxableUsd.toFixed(2), ivaUsd.toFixed(2), totalBs.toFixed(2),
             subtotalExemptVes.toFixed(2), baseTaxableVes.toFixed(2), ivaVes.toFixed(2),
-            retention_number || null, retention_date || null, retPct, retVes
+            retPct > 0 ? (String(retention_number || '').trim() || null) : null,
+            retPct > 0 ? (retention_date || null) : null,
+            retPct,
+            retVes
         ]);
 
         const purchaseId = purchaseRes.rows[0].id;
