@@ -44,6 +44,8 @@ export const PurchasesView = memo(({
     const [purchaseTab, setPurchaseTab] = useState('HISTORY');
     const [historyFilter, setHistoryFilter] = useState('ALL');
     const [historySearch, setHistorySearch] = useState('');
+    const [historyPerPage, setHistoryPerPage] = useState(25);
+    const [historyCurrentPage, setHistoryCurrentPage] = useState(1);
     const [historyDateRange, setHistoryDateRange] = useState(() => {
         const now = new Date();
         const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -176,7 +178,10 @@ export const PurchasesView = memo(({
                             <input
                                 placeholder="Buscar (Proveedor, RIF, Factura, Control, Ret.)..."
                                 value={historySearch}
-                                onChange={(e) => setHistorySearch(e.target.value)}
+                                onChange={(e) => {
+                                        setHistorySearch(e.target.value);
+                                        setHistoryCurrentPage(1);
+                                    }}
                                 className="w-full sm:w-80 h-10 px-4 rounded-xl border border-slate-200 bg-white text-sm outline-none"
                             />
                         </div>
@@ -191,7 +196,10 @@ export const PurchasesView = memo(({
                                 <button
                                     key={key}
                                     type="button"
-                                    onClick={() => setHistoryFilter(key)}
+                                    onClick={() => {
+                                        setHistoryFilter(key);
+                                        setHistoryCurrentPage(1);
+                                    }}
                                     className={`px-3 py-1 rounded-lg ${historyFilter === key ? 'bg-slate-800 text-white' : 'text-slate-500 hover:bg-slate-50'}`}
                                 >
                                     {label}
@@ -239,7 +247,12 @@ export const PurchasesView = memo(({
                                         );
                                     }
 
-                                    return list.map((p) => {
+                                    const totalPages = Math.max(1, Math.ceil(list.length / historyPerPage));
+                                    const safePage = Math.min(historyCurrentPage, totalPages);
+                                    const startIdx = (safePage - 1) * historyPerPage;
+                                    const pagedList = list.slice(startIdx, startIdx + historyPerPage);
+
+                                    return pagedList.map((p) => {
                                         const docType = String(p?.document_type || 'FACTURA').toUpperCase();
                                         const isNC = docType === 'NOTA_CREDITO';
                                         const isND = docType === 'NOTA_DEBITO';
@@ -307,6 +320,62 @@ export const PurchasesView = memo(({
                             </tbody>
                         </table>
                     </div>
+
+                    {(() => {
+                        const q = historySearch.trim().toLowerCase();
+                        const filteredCount = (Array.isArray(purchasesHistory) ? purchasesHistory : []).filter((p) => {
+                            const docType = String(p?.document_type || 'FACTURA').toUpperCase();
+                            const retPct = Number(p?.retention_percent || 0);
+                            const pDate = p?.purchase_date ? String(p.purchase_date).split('T')[0] : '';
+                            if (historyDateRange.start && pDate && pDate < historyDateRange.start) return false;
+                            if (historyDateRange.end && pDate && pDate > historyDateRange.end) return false;
+                            if (historyFilter !== 'ALL' && historyFilter !== 'RET' && docType !== historyFilter) return false;
+                            if (historyFilter === 'RET' && retPct <= 0) return false;
+                            if (!q) return true;
+                            const hay = `${p?.provider_name || ''} ${p?.provider_rif || ''} ${p?.invoice_number || ''} ${p?.control_number || ''} ${p?.retention_number || ''}`.toLowerCase();
+                            return hay.includes(q);
+                        }).length;
+                        const totalPages = Math.max(1, Math.ceil(filteredCount / historyPerPage));
+                        const safePage = Math.min(historyCurrentPage, totalPages);
+
+                        return filteredCount > 0 && (
+                            <div className="p-3 border-t border-slate-200/60 flex justify-between items-center gap-4 bg-slate-50/80 shrink-0">
+                                <select
+                                    value={historyPerPage}
+                                    onChange={(e) => {
+                                        setHistoryPerPage(Number(e.target.value));
+                                        setHistoryCurrentPage(1);
+                                    }}
+                                    className="bg-white border border-slate-200 rounded-lg text-[11px] font-black py-1.5 px-3 outline-none cursor-pointer text-slate-600 shadow-sm"
+                                >
+                                    <option value={25}>25 / pág</option>
+                                    <option value={50}>50 / pág</option>
+                                    <option value={100}>100 / pág</option>
+                                </select>
+                                <div className="flex items-center gap-3 bg-white px-2 py-1 rounded-lg border border-slate-200 shadow-sm">
+                                    <Button
+                                        variant="ghost"
+                                        onClick={() => setHistoryCurrentPage(prev => Math.max(1, prev - 1))}
+                                        disabled={safePage === 1}
+                                        className="!text-[10px] !py-1 !px-2 disabled:opacity-30"
+                                    >
+                                        Ant
+                                    </Button>
+                                    <span className="text-[10px] font-black text-slate-500 tracking-wider">
+                                        {safePage} <span className="text-slate-300 font-medium">/</span> {totalPages} ({filteredCount})
+                                    </span>
+                                    <Button
+                                        variant="ghost"
+                                        onClick={() => setHistoryCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                                        disabled={safePage === totalPages}
+                                        className="!text-[10px] !py-1 !px-2 disabled:opacity-30"
+                                    >
+                                        Sig
+                                    </Button>
+                                </div>
+                            </div>
+                        );
+                    })()}
                 </div>
             ) : (
                 <>
@@ -416,6 +485,11 @@ export const PurchasesView = memo(({
 
                 {/* FILA FISCAL INTELIGENTE: Muestra solo los campos que aplican */}
                 <div className="flex flex-col gap-3 mt-4 pt-4 border-t border-slate-100">
+                    {purchaseForm?.document_type === 'NOTA_CREDITO' && purchaseForm?.affected_invoice_number && (
+                        <div className="px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center justify-between">
+                            <span>↩ Emitiendo Nota de Crédito sobre Factura #{purchaseForm.affected_invoice_number} — selecciona los ítems a devolver.</span>
+                        </div>
+                    )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
                         <div className="flex flex-col">
                             <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Tipo Documento</label>
