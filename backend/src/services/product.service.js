@@ -15,13 +15,15 @@ const getAllProducts = async (empresaId) => {
             p.is_taxable, p.barcode, p.status, p.last_stock_update, 
             p.is_perishable, p.is_raw_material, p.is_service, p.unit_measure,
             p.description, -- 🚀 [NUEVO] Extraemos la descripción para el Catálogo QR
-            CASE 
+           CASE 
                 WHEN p.is_service = TRUE THEN 0 
                 ELSE COALESCE(SUM(pb.stock), 0) 
             END as stock,
-            MIN(pb.expiration_date) as expiration_date
+            MIN(CASE WHEN pb.stock > 0 THEN pb.expiration_date END) as expiration_date
         FROM products p
-        LEFT JOIN product_batches pb ON p.id = pb.product_id AND pb.stock > 0
+        LEFT JOIN product_batches pb
+            ON p.id = pb.product_id
+           AND pb.empresa_id = p.empresa_id
         WHERE p.empresa_id = $1
         GROUP BY p.id
         ORDER BY p.name ASC
@@ -37,7 +39,7 @@ const getAllProducts = async (empresaId) => {
             price_usd: priceUsd,
             price_ves: parseFloat(priceVes.toFixed(2)), 
             // El stock ya viene filtrado desde la consulta SQL para servicios
-            stock: parseFloat(product.stock) || 0,
+            stock: Number((parseFloat(product.stock) || 0).toFixed(3)),
             // 🚨 BLINDAJE: Garantizamos que el frontend siempre reciba un string válido
             unit_measure: product.unit_measure || 'UND',
             description: product.description || '', // 🚀 Evitamos enviar nulls al frontend

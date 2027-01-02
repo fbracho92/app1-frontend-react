@@ -893,7 +893,12 @@ const {
     // 👇(PUENTE HACIA LOS GENERADORES PDF) 👇
     // =========================================================================
     const printKardexReport = () => DocGen.printKardexReport(kardexProduct, kardexHistory, bcvRate, user?.identity);
-    const printInventoryAuditPDF = () => DocGen.printInventoryAuditPDF(products, bcvRate, user?.identity);
+    const printInventoryAuditPDF = (sourceProducts, rate, identity) =>
+        DocGen.printInventoryAuditPDF(
+            Array.isArray(sourceProducts) && sourceProducts.length > 0 ? sourceProducts : products,
+            rate || bcvRate,
+            identity || user?.identity || tenantBrand
+        );
     const printCategorySalesAnalyticsPDF = (analyticsData, reportDateRange) => DocGen.printCategorySalesAnalyticsPDF(analyticsData, reportDateRange, bcvRate, user?.identity || tenantBrand);
     // 1. Declara las funciones apuntando al generador
     const printLowStockReport = () => DocGen.printLowStockReportPDF(products, bcvRate, user?.identity);

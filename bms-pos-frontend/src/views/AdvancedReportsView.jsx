@@ -683,7 +683,7 @@ export const AdvancedReportsView = memo(({
 
     <Button
         variant="danger"
-        onClick={() => printInventoryAuditPDF(detailedInventory)}
+        onClick={() => printInventoryAuditPDF(detailedInventory, bcvRate)}
         className="!px-4 !py-2 text-xs !bg-red-600 hover:!bg-red-700 !shadow-md"
     >
         <span>📄</span> PDF Legal
@@ -752,9 +752,9 @@ export const AdvancedReportsView = memo(({
                                     </tr>
                                 ) : (
                                     inventoryFilteredData.map((item) => {
-                                        const stock = parseInt(item.stock) || 0;
+                                        const stock = parseFloat(item.stock) || 0;
                                         const price = parseFloat(item.price_usd) || 0;
-                                        const totalRef = parseFloat(item.total_value_usd) || 0;
+                                        const totalRef = stock * price;
                                         const totalBs = totalRef * bcvRate;
                                         const unitBs = price * bcvRate;
 
