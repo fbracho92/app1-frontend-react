@@ -21,14 +21,40 @@ const create = async (req, res) => {
 
 const getAll = async (req, res) => {
     try {
-        // 🚨 SAAS: Extraemos la empresa para asegurar que solo vea sus propias compras
+        // 🚨 SAAS: Extraemos la empresa y reenviamos filtros opcionales (rango y búsqueda)
         const empresaId = req.user.empresa_id;
-        
-        const result = await purchaseService.getPurchases(empresaId);
+        const filters = {
+            startDate: req.query?.startDate,
+            endDate: req.query?.endDate,
+            search: req.query?.search
+        };
+
+        const result = await purchaseService.getPurchases(empresaId, filters);
         res.json(result);
     } catch (error) {
+        console.error('Error obteniendo historial de compras:', error);
         res.status(500).json({ error: 'Error obteniendo historial de compras' });
     }
 };
 
-module.exports = { create, getAll };
+const getById = async (req, res) => {
+    try {
+        const empresaId = req.user.empresa_id;
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({ error: 'ID de compra inválido' });
+        }
+
+        const purchase = await purchaseService.getPurchaseById(id, empresaId);
+        if (!purchase) {
+            return res.status(404).json({ error: 'Compra no encontrada o acceso denegado' });
+        }
+
+        res.json(purchase);
+    } catch (error) {
+        console.error('Error obteniendo detalle de compra:', error);
+        res.status(500).json({ error: 'Error obteniendo detalle de compra' });
+    }
+};
+
+module.exports = { create, getAll, getById };

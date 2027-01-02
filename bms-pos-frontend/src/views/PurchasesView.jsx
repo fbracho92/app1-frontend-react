@@ -17,6 +17,8 @@ export const PurchasesView = memo(({
     providerFilter, setProviderFilter,
     purchaseCart, setPurchaseCart,
     providers,
+    purchasesHistory = [],
+    PurchaseService,
     showProviderModal, setShowProviderModal,
     setSearchTerm, debouncedSearchTerm,
     filteredPurchaseProducts,
@@ -35,6 +37,14 @@ export const PurchasesView = memo(({
     const scrollToItems = () => {
         itemsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
     };
+
+    // 🛡️ UX PRO: Pestaña principal (Historial tipo Ventas vs Nueva Recepción)
+    const [purchaseTab, setPurchaseTab] = useState('HISTORY');
+    const [historyFilter, setHistoryFilter] = useState('ALL');
+    const [historySearch, setHistorySearch] = useState('');
+    const [selectedPurchase, setSelectedPurchase] = useState(null);
+    const [purchaseItemsDetail, setPurchaseItemsDetail] = useState([]);
+    const [loadingDetail, setLoadingDetail] = useState(false);
 
     // 🛡️ SEGURIDAD Y RENDIMIENTO: Paginación Dinámica para el Catálogo
     const [productsPerPage, setProductsPerPage] = useState(25);
@@ -76,34 +86,188 @@ export const PurchasesView = memo(({
                     </p>
                 </div>
 
-                <Button
-                    variant="secondary"
-                    onClick={() => {
-                        setPurchaseForm({
-                            provider_id: '',
-                            invoice_number: '',
-                            control_number: '',
-                            date: new Date().toISOString().split('T')[0],
-                            document_type: 'FACTURA',
-                            affected_invoice_number: '',
-                            retention_percent: '0',
-                            retention_number: '',
-                            retention_date: '',
-                            iva_retained_ves: ''
-                        });
-                        setProviderFilter('');
-                        setPurchaseCart([]);
-                        setProductCurrentPage(1);
-                        const Toast = Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1000 });
-                        Toast.fire({ icon: 'info', title: 'Formulario limpio' });
-                    }}
-                    className="w-full md:w-auto h-10 md:h-12 px-4 md:px-6 flex items-center justify-center rounded-xl font-black bg-white border border-slate-200/60 text-slate-600 hover:bg-slate-50 shadow-sm transition-all active:scale-95 gap-2 outline-none"
-                >
-                    <span className="text-lg leading-none mt-[-2px]">🗑️</span> 
-                    <span className="hidden sm:inline">Limpiar Todo</span>
-                </Button>
+                <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                    <div className="flex bg-white p-1 rounded-xl border border-slate-200 shadow-sm">
+                        <button
+                            type="button"
+                            onClick={() => setPurchaseTab('HISTORY')}
+                            className={`px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all ${purchaseTab === 'HISTORY' ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}
+                        >
+                            📑 Compras
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setPurchaseTab('NEW')}
+                            className={`px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all ${purchaseTab === 'NEW' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}
+                        >
+                            + Nueva Recepción
+                        </button>
+                    </div>
+
+                    {purchaseTab === 'NEW' && (
+                        <Button
+                            variant="secondary"
+                            onClick={() => {
+                                setPurchaseForm({
+                                    provider_id: '',
+                                    invoice_number: '',
+                                    control_number: '',
+                                    date: new Date().toISOString().split('T')[0],
+                                    document_type: 'FACTURA',
+                                    affected_invoice_number: '',
+                                    retention_percent: '0',
+                                    retention_number: '',
+                                    retention_date: '',
+                                    iva_retained_ves: ''
+                                });
+                                setProviderFilter('');
+                                setPurchaseCart([]);
+                                setProductCurrentPage(1);
+                            }}
+                            className="h-10 px-4 rounded-xl font-black bg-white border border-slate-200 text-slate-600"
+                        >
+                            🗑️ Limpiar
+                        </Button>
+                    )}
+                </div>
             </div>
 
+            {purchaseTab === 'HISTORY' ? (
+                <div className="bg-white rounded-[2rem] shadow-sm border border-slate-200/80 overflow-hidden flex flex-col flex-1 min-h-[420px]">
+                    <div className="p-4 border-b border-slate-100 bg-slate-50 flex flex-col lg:flex-row gap-3 justify-between items-center">
+                        <input
+                            placeholder="Buscar (Proveedor, RIF, Factura, Control, Ret.)..."
+                            value={historySearch}
+                            onChange={(e) => setHistorySearch(e.target.value)}
+                            className="w-full lg:w-96 h-10 px-4 rounded-xl border border-slate-200 bg-white text-sm outline-none"
+                        />
+                        <div className="flex flex-wrap gap-1.5 bg-white p-1 rounded-xl border border-slate-200 text-[11px] font-bold">
+                            {[
+                                ['ALL', 'Todas'],
+                                ['FACTURA', 'Facturas'],
+                                ['NOTA_CREDITO', 'N/C'],
+                                ['NOTA_DEBITO', 'N/D'],
+                                ['RET', 'Con Ret.']
+                            ].map(([key, label]) => (
+                                <button
+                                    key={key}
+                                    type="button"
+                                    onClick={() => setHistoryFilter(key)}
+                                    className={`px-3 py-1 rounded-lg ${historyFilter === key ? 'bg-slate-800 text-white' : 'text-slate-500 hover:bg-slate-50'}`}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="overflow-x-auto flex-1 custom-scrollbar">
+                        <table className="w-full text-left text-xs text-slate-600">
+                            <thead className="bg-slate-50 text-slate-400 font-black uppercase tracking-wider sticky top-0 border-b border-slate-100">
+                                <tr>
+                                    <th className="px-5 py-3.5">Fecha</th>
+                                    <th className="px-5 py-3.5">Doc. Legal / Control</th>
+                                    <th className="px-5 py-3.5">Proveedor</th>
+                                    <th className="px-5 py-3.5 text-center">Retención</th>
+                                    <th className="px-5 py-3.5 text-right">Total Bs</th>
+                                    <th className="px-5 py-3.5 text-right">Total Ref</th>
+                                    <th className="px-5 py-3.5 text-center">Tipo</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {(() => {
+                                    const q = historySearch.trim().toLowerCase();
+                                    const list = (Array.isArray(purchasesHistory) ? purchasesHistory : []).filter((p) => {
+                                        const docType = String(p?.document_type || 'FACTURA').toUpperCase();
+                                        const retPct = Number(p?.retention_percent || 0);
+                                        if (historyFilter !== 'ALL' && historyFilter !== 'RET' && docType !== historyFilter) return false;
+                                        if (historyFilter === 'RET' && retPct <= 0) return false;
+                                        if (!q) return true;
+                                        const hay = `${p?.provider_name || ''} ${p?.provider_rif || ''} ${p?.invoice_number || ''} ${p?.control_number || ''} ${p?.retention_number || ''}`.toLowerCase();
+                                        return hay.includes(q);
+                                    });
+
+                                    if (list.length === 0) {
+                                        return (
+                                            <tr>
+                                                <td colSpan="7" className="px-5 py-10 text-center text-slate-400 italic">
+                                                    Sin compras registradas con este filtro.
+                                                </td>
+                                            </tr>
+                                        );
+                                    }
+
+                                    return list.map((p) => {
+                                        const docType = String(p?.document_type || 'FACTURA').toUpperCase();
+                                        const isNC = docType === 'NOTA_CREDITO';
+                                        const isND = docType === 'NOTA_DEBITO';
+                                        const totalBs = Number(p?.total_ves ?? p?.total_amount_bs ?? 0);
+                                        const totalUsd = Number(p?.total_amount_usd ?? 0);
+                                        const retPct = Number(p?.retention_percent || 0);
+
+                                        return (
+                                            <tr
+                                                key={p.id}
+                                                onClick={async () => {
+                                                    setSelectedPurchase(p);
+                                                    setPurchaseItemsDetail([]);
+                                                    if (PurchaseService?.getOne) {
+                                                        setLoadingDetail(true);
+                                                        try {
+                                                            const res = await PurchaseService.getOne(p.id);
+                                                            setPurchaseItemsDetail(Array.isArray(res?.data?.items) ? res.data.items : []);
+                                                        } catch (e) {
+                                                            console.error(e);
+                                                        } finally {
+                                                            setLoadingDetail(false);
+                                                        }
+                                                    }
+                                                }}
+                                                className="hover:bg-blue-50/70 cursor-pointer transition-colors"
+                                            >
+                                                <td className="px-5 py-3.5 whitespace-nowrap">
+                                                    {p?.purchase_date ? new Date(`${String(p.purchase_date).split('T')[0]}T00:00:00`).toLocaleDateString('es-VE') : '-'}
+                                                </td>
+                                                <td className="px-5 py-3.5 font-mono">
+                                                    <div className={`font-bold ${isNC ? 'text-rose-600' : isND ? 'text-amber-700' : 'text-slate-800'}`}>
+                                                        {isNC ? 'NC' : isND ? 'ND' : 'F'}: {p?.invoice_number || '-'}
+                                                    </div>
+                                                    <div className="text-[10px] text-slate-400">C: {p?.control_number || 'S/C'}</div>
+                                                </td>
+                                                <td className="px-5 py-3.5">
+                                                    <div className="font-bold text-slate-700">{p?.provider_name || 'Proveedor'}</div>
+                                                    <div className="text-[10px] text-slate-400 font-mono">{p?.provider_rif || 'S/R'}</div>
+                                                </td>
+                                                <td className="px-5 py-3.5 text-center">
+                                                    {retPct > 0 ? (
+                                                        <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px]">
+                                                            {retPct}% • {p?.retention_number || 'S/N'}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-slate-300">-</span>
+                                                    )}
+                                                </td>
+                                                <td className="px-5 py-3.5 text-right font-mono font-bold text-slate-700">
+                                                    Bs. {formatVES(totalBs)}
+                                                </td>
+                                                <td className="px-5 py-3.5 text-right font-mono font-black text-slate-900">
+                                                    Ref {formatUSDLocal(totalUsd)}
+                                                </td>
+                                                <td className="px-5 py-3.5 text-center">
+                                                    <span className={`px-2 py-0.5 rounded text-[10px] font-black ${isNC ? 'bg-rose-100 text-rose-700' : isND ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}`}>
+                                                        {docType}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        );
+                                    });
+                                })()}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            ) : (
+                <>
             {/* 1. CABECERA DE FACTURA (GRID ALINEADO PIXEL-PERFECT) */}
             <div className="bg-white/80 backdrop-blur-xl p-4 md:p-6 rounded-[2rem] shadow-sm border border-slate-200/60 mb-6 shrink-0 relative z-30">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5 items-end">
@@ -448,6 +612,83 @@ export const PurchasesView = memo(({
                     </div>
                 </div>
             </div>
+
+            {selectedPurchase && (
+                <div className="fixed inset-0 z-[95] bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setSelectedPurchase(null)}>
+                    <div className="bg-white rounded-3xl w-full max-w-2xl p-6 shadow-2xl border border-slate-200" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex justify-between items-start border-b border-slate-100 pb-4 mb-4">
+                            <div>
+                                <h4 className="text-lg font-black text-slate-800">
+                                    {selectedPurchase.document_type || 'FACTURA'} #{selectedPurchase.invoice_number}
+                                </h4>
+                                <p className="text-xs text-slate-500 font-mono">
+                                    {selectedPurchase.provider_name} ({selectedPurchase.provider_rif || 'S/R'}) • Control: {selectedPurchase.control_number || 'S/C'}
+                                </p>
+                            </div>
+                            <button type="button" onClick={() => setSelectedPurchase(null)} className="text-slate-400 hover:text-rose-600 font-black">✕</button>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs mb-4 bg-slate-50 p-3 rounded-2xl">
+                            <div><span className="text-slate-400 block">Exento</span><strong className="font-mono">Bs. {formatVES(selectedPurchase.subtotal_exempt_ves)}</strong></div>
+                            <div><span className="text-slate-400 block">Base IVA</span><strong className="font-mono">Bs. {formatVES(selectedPurchase.base_taxable_ves)}</strong></div>
+                            <div><span className="text-slate-400 block">IVA</span><strong className="font-mono">Bs. {formatVES(selectedPurchase.iva_ves)}</strong></div>
+                            <div><span className="text-slate-400 block">Ret. IVA</span><strong className="font-mono">Bs. {formatVES(selectedPurchase.iva_retained_ves)}</strong></div>
+                        </div>
+
+                        <div className="max-h-60 overflow-y-auto border border-slate-100 rounded-xl mb-4">
+                            <table className="w-full text-xs text-left">
+                                <thead className="bg-slate-50 text-slate-400 uppercase font-bold">
+                                    <tr>
+                                        <th className="p-2.5">Producto</th>
+                                        <th className="p-2.5 text-center">Cant.</th>
+                                        <th className="p-2.5 text-right">Costo $</th>
+                                        <th className="p-2.5 text-right">Costo Bs</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {loadingDetail ? (
+                                        <tr><td colSpan="4" className="p-4 text-center text-slate-400">Cargando ítems...</td></tr>
+                                    ) : purchaseItemsDetail.length === 0 ? (
+                                        <tr><td colSpan="4" className="p-4 text-center text-slate-400">Sin detalle de ítems disponible.</td></tr>
+                                    ) : purchaseItemsDetail.map((it, i) => (
+                                        <tr key={i}>
+                                            <td className="p-2.5 font-bold text-slate-700">{it.product_name || `ID #${it.product_id}`}</td>
+                                            <td className="p-2.5 text-center font-mono">{it.quantity}</td>
+                                            <td className="p-2.5 text-right font-mono">${formatUSDLocal(it.cost_usd)}</td>
+                                            <td className="p-2.5 text-right font-mono">Bs. {formatVES(it.cost_bs)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div className="flex flex-wrap justify-between items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setPurchaseForm((prev) => ({
+                                        ...prev,
+                                        provider_id: selectedPurchase.provider_id,
+                                        document_type: 'NOTA_CREDITO',
+                                        affected_invoice_number: selectedPurchase.invoice_number || '',
+                                        invoice_number: '',
+                                        control_number: ''
+                                    }));
+                                    setProviderFilter(selectedPurchase.provider_name || '');
+                                    setSelectedPurchase(null);
+                                    setPurchaseTab('NEW');
+                                }}
+                                className="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 font-bold text-xs border border-rose-200 hover:bg-rose-100"
+                            >
+                                ↩ Emitir Nota de Crédito
+                            </button>
+                            <button type="button" onClick={() => setSelectedPurchase(null)} className="px-5 py-2 rounded-xl bg-slate-800 text-white font-bold text-xs">
+                                Cerrar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <ProviderModal show={showProviderModal} onClose={() => setShowProviderModal(false)} onSave={handleSaveProvider} />
         </div>

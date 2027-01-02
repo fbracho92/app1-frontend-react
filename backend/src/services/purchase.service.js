@@ -214,18 +214,53 @@ const createPurchase = async (data, empresaId) => {
     }
 };
 
-// 🚨 SAAS: Recibimos el empresaId desde el controlador
-const getPurchases = async (empresaId) => {
-    // Optimización: LEFT JOIN para evitar errores si el proveedor fue eliminado
-    // 🚨 SAAS: Agregamos WHERE p.empresa_id = $1
+const getPurchases = async (empresaId, filters = {}) => {
+    const params = [empresaId];
+    let where = 'WHERE p.empresa_id = $1';
+
+    if (filters.startDate) {
+        params.push(filters.startDate);
+        where += ` AND p.purchase_date >= $${params.length}::date`;
+    }
+    if (filters.endDate) {
+        params.push(filters.endDate);
+        where += ` AND p.purchase_date <= $${params.length}::date`;
+    }
+    if (filters.search && String(filters.search).trim()) {
+        params.push(`%${String(filters.search).trim()}%`);
+        const idx = params.length;
+        where += ` AND (COALESCE(p.invoice_number,'') ILIKE $${idx} OR COALESCE(p.control_number,'') ILIKE $${idx} OR COALESCE(pr.name,'') ILIKE $${idx} OR COALESCE(pr.rif,'') ILIKE $${idx} OR COALESCE(p.retention_number,'') ILIKE $${idx})`;
+    }
+
     const result = await pool.query(`
-        SELECT p.*, pr.name as provider_name 
+        SELECT p.*, pr.name AS provider_name, pr.rif AS provider_rif
         FROM purchases p
         LEFT JOIN providers pr ON p.provider_id = pr.id
-        WHERE p.empresa_id = $1
-        ORDER BY p.purchase_date DESC, p.id DESC LIMIT 100
-    `, [empresaId]);
+        ${where}
+        ORDER BY p.purchase_date DESC, p.id DESC
+        LIMIT 200
+    `, params);
     return result.rows;
 };
 
-module.exports = { createPurchase, getPurchases };
+const getPurchaseById = async (id, empresaId) => {
+    const headerRes = await pool.query(`
+        SELECT p.*, pr.name AS provider_name, pr.rif AS provider_rif, pr.address AS provider_address
+        FROM purchases p
+        LEFT JOIN providers pr ON p.provider_id = pr.id
+        WHERE p.id = $1 AND p.empresa_id = $2
+    `, [id, empresaId]);
+    if (headerRes.rows.length === 0) return null;
+
+    const itemsRes = await pool.query(`
+        SELECT pi.*, prd.name AS product_name, prd.barcode, prd.unit_measure
+        FROM purchase_items pi
+        LEFT JOIN products prd ON pi.product_id = prd.id
+        WHERE pi.purchase_id = $1 AND pi.empresa_id = $2
+        ORDER BY pi.id ASC
+    `, [id, empresaId]);
+
+    return { ...headerRes.rows[0], items: itemsRes.rows };
+};
+
+module.exports = { createPurchase, getPurchases, getPurchaseById };

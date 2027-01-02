@@ -525,9 +525,9 @@ useEffect(() => {
     }, [salesSearch, reportTab]); 
 
     // === CUSTOM HOOK: LÓGICA DE COMPRAS ===
- const {
+const {
      searchTerm, setSearchTerm, debouncedSearchTerm,
-     providers, setProviders, purchaseCart, setPurchaseCart,
+     providers, setProviders, purchasesHistory, purchaseCart, setPurchaseCart,
      purchaseForm, setPurchaseForm, providerFilter, setProviderFilter,
      showProviderModal, setShowProviderModal, filteredPurchaseProducts,
      duplicateInvoiceWarning,
@@ -1551,6 +1551,8 @@ useEffect(() => {
                     purchaseCart={purchaseCart}
                     setPurchaseCart={setPurchaseCart}
                     providers={providers}
+                    purchasesHistory={purchasesHistory}
+                    PurchaseService={PurchaseService}
                     showProviderModal={showProviderModal}
                     setShowProviderModal={setShowProviderModal}
                     setSearchTerm={setSearchTerm}

@@ -52,7 +52,7 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
     }, [products, debouncedSearchTerm]);
     
     // Cargar proveedores e historial de compras para validación preventiva en vivo
-    const fetchProviders = async () => {
+    const fetchProviders = async (params = {}) => {
         try {
             const provRes = await ProviderService.getAll();
             setProviders(Array.isArray(provRes?.data) ? provRes.data : []);
@@ -68,7 +68,7 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
                 PurchaseService?.list;
 
             if (typeof getPurchasesFn === 'function') {
-                const purchRes = await getPurchasesFn.call(PurchaseService);
+                const purchRes = await getPurchasesFn.call(PurchaseService, params);
                 setPurchasesHistory(Array.isArray(purchRes?.data) ? purchRes.data : []);
             } else {
                 setPurchasesHistory([]);
@@ -284,6 +284,7 @@ export const usePurchases = ({ bcvRate, products, onGlobalUpdate }) => {
         purchaseForm, setPurchaseForm,
         providerFilter, setProviderFilter,
         showProviderModal, setShowProviderModal,
+        purchasesHistory,
         filteredPurchaseProducts,
         duplicateInvoiceWarning,
         fetchProviders, handleSaveProvider,
