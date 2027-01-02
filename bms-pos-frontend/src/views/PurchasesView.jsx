@@ -691,6 +691,8 @@ export const PurchasesView = memo(({
             )}
 
             <ProviderModal show={showProviderModal} onClose={() => setShowProviderModal(false)} onSave={handleSaveProvider} />
+                </>
+            )}
         </div>
     );
 });
